@@ -95,6 +95,16 @@ func _defesa(disfarce: float) -> Dictionary:
 	atac.disfarce_sinais = disfarce
 	atac.peso_largada = 0.0
 	atac.peso_explorar_bloqueio = 0.0
+	atac.chance_segunda = 0.0  # a bola de segunda trocaria o ataque que está sendo medido
+	atac.chance_finta = 0.0
+	atac.peso_forca_suave = 0.0  # força, efeito e finta mudariam a bola medida
+	atac.peso_forca_media = 0.0
+	atac.chance_efeito_lado = 0.0
+	atac.chance_efeito_baixo = 0.0
+	atac.chance_combinacao = 0.0
+	atac.chance_decisao_tardia = 0.0
+	atac.peso_altura_alta = 0.0
+	atac.fuga_bloqueio = 0.0
 	var defe := _cfg("intermediario").duplicate() as ConfigBot
 	defe.distancia_max_bloqueio = 0.0  # sem bloqueio: mede só a leitura da defesa
 	var r := {"ataques": 0, "bem_postos": 0}

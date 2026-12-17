@@ -40,6 +40,8 @@ enum PreferenciaBloqueio { SIMPLES, DUPLO, MISTO }
 @export var penalidade_levantador_primeiro_toque := 0.5
 @export var bonus_levantador_segundo_toque := 1.2
 @export var bonus_libero := 0.15
+## Bônus (s) para o líbero levantar quando o levantador recebeu a primeira bola.
+@export var bonus_libero_levanta := 0.6
 ## Ponta pegando bola do lado do outro ponta (por metro além do meio, normalizado).
 @export var penalidade_fora_da_zona := 0.4
 
@@ -67,13 +69,63 @@ enum PreferenciaBloqueio { SIMPLES, DUPLO, MISTO }
 ## Pesos da distribuição (passe A usa todos; B só as pontas; C a ponta mais segura).
 @export var peso_levantar_ponta_esquerda := 1.0
 @export var peso_levantar_ponta_direita := 0.8
-## Bola de fundo (o do meio ataca de trás da linha de 3 m). 0 desliga.
+## Bola de fundo (pipe): quem ataca saindo de trás da linha de 3 m (o líbero se libero_ataca;
+## senão uma ponta). Só com passe A. 0 desliga.
 @export var peso_bola_fundo := 0.0
 ## Ápices usados para calcular o alvo (iguais aos do ConfigContato).
 @export var apice_levantamento := 5.0
 @export var apice_manchete := 4.6
 ## Atacante mais longe que isso (m) da posição de ataque não está pronto para receber.
 @export var distancia_max_atacante_pronto := 6.5
+
+@export_group("Levantador criativo")
+## Ápices (m) das alturas de levantamento: rápida/baixa, média e alta.
+@export var apice_rapida := 4.1
+@export var apice_media := 5.0
+@export var apice_alta := 5.6
+## Pesos de cada altura quando o passe é A (perfeito). Passe B usa média/alta; passe C só alta.
+@export var peso_altura_rapida := 0.5
+@export var peso_altura_media := 1.0
+@export var peso_altura_alta := 0.4
+## Bola rápida só se o atacante está a menos disso (m) do ponto de ataque (já pronto na rede).
+@export var distancia_max_levantamento_rapido := 2.8
+## Quanto o levantador foge do bloqueio adversário ao escolher a ponta (0 = ignora, 1 = evita).
+@export_range(0.0, 1.0, 0.01) var fuga_bloqueio := 0.5
+## Chance de olhar o bloqueio só na hora do toque e trocar de ponta (decisão tardia).
+@export_range(0.0, 1.0, 0.01) var chance_decisao_tardia := 0.3
+## Chance de o levantador virar o corpo para o lado contrário do levantamento (de costas / sem olhar).
+@export_range(0.0, 1.0, 0.01) var chance_levantar_enganando := 0.25
+## Quanto atrás da linha de ataque (m) a bola de fundo é batida.
+@export var recuo_pipe := 0.6
+## Folga extra (m) de profundidade para o ataque de fundo ser considerado viável.
+@export var folga_ataque_de_fundo := 1.0
+## Bola de segunda: chance base de o levantador (ou ponta no 2º toque) mandar a bola para o outro lado.
+@export_range(0.0, 1.0, 0.01) var chance_segunda := 0.0
+## Só tenta a segunda a menos desta distância (m) da rede e com passe de qualidade mínima.
+@export var distancia_max_segunda := 1.8
+@export_range(0.0, 1.0, 0.01) var qualidade_minima_segunda := 0.6
+## Ápice (m) da bola de segunda (baixo para não dar tempo de bloquear/defender).
+@export var apice_segunda := 3.4
+## Combinação: chance de o outro ponta também atacar (isca) para prender o bloqueio (passe A).
+@export_range(0.0, 1.0, 0.01) var chance_combinacao := 0.0
+## Quanto o bloqueio adversário "morde" a isca (0 = ignora, 1 = sempre).
+@export_range(0.0, 1.0, 0.01) var chance_morder_isca := 0.4
+## Atacante só está pronto para a combinação se estiver a menos disso (m) do ponto de ataque.
+@export var distancia_max_isca := 4.5
+
+@export_group("Opções de ataque")
+## Das largadas planejadas, fração que vira finta (ataque com finta: toque macio por cima do
+## bloqueio, em vez do toque no ar).
+@export_range(0.0, 1.0, 0.01) var chance_finta := 0.0
+## Pesos da força do ataque (suave/média/forte).
+@export var peso_forca_suave := 0.0
+@export var peso_forca_media := 0.0
+@export var peso_forca_forte := 1.0
+## Chances de efeito: de lado (fugir das mãos do bloqueio) e para baixo (mergulha atrás do bloqueio).
+@export_range(0.0, 1.0, 0.01) var chance_efeito_lado := 0.0
+@export_range(0.0, 1.0, 0.01) var chance_efeito_baixo := 0.0
+## Defensor de fundo mais perto da rede que isso (m) conta como "defesa adiantada".
+@export var profundidade_defesa_adiantada := 4.5
 
 @export_group("Ataque")
 ## Tendências (pesos) de direção do ataque.
@@ -179,3 +231,8 @@ enum PreferenciaBloqueio { SIMPLES, DUPLO, MISTO }
 @export_range(0.0, 1.0, 0.01) var tecnica := 0.75
 ## Dispara a ação quando a bola for passar a menos desta fração do raio de contato.
 @export_range(0.3, 1.0, 0.01) var fracao_raio_disparo := 0.95
+
+## Levantar pulando (no ar): chance por levantamento, carga do pulo (0–1) e distância máxima da rede (m).
+@export var chance_levantar_pulando := 0.0
+@export var carga_salto_levante := 0.5
+@export var distancia_max_levante_pulando := 3.5

@@ -21,7 +21,8 @@ func _rodar_livres(nivel: String, n: int) -> Dictionary:
 	var chave := "%s_%d" % [nivel, n]
 	if _livres.has(chave):
 		return _livres[chave]
-	var cfg := _cfg(nivel)
+	var cfg := _cfg(nivel).duplicate() as ConfigBot
+	cfg.chance_segunda = 0.0  # aqui se mede a construção de 3 toques; a bola de segunda tem teste próprio
 	var sucesso := 0
 	var vmax := 0.0
 	var max_toques := 0

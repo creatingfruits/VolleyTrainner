@@ -33,3 +33,10 @@ chance_saque_viagem = 0.0
 margem_saque = 2.2
 peso_leitura_sinal = 0.4
 tecnica = 0.65
+; Jogadas criativas: quase nada (o iniciante joga simples e previsível).
+fuga_bloqueio = 0.1
+peso_altura_rapida = 0.0
+peso_altura_alta = 1.0
+chance_decisao_tardia = 0.0
+chance_levantar_enganando = 0.05
+chance_morder_isca = 0.0

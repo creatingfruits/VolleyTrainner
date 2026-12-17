@@ -164,6 +164,7 @@ func passo() -> bool:
 		if a.acao == Atleta.Acao.NENHUMA or a.acao == Atleta.Acao.SAQUE_LANCAR:
 			continue
 		var alvo := cerebros[a.id_jogador].alvo_contato() if cerebros[a.id_jogador] != null else Vector3.ZERO
+		contato.opcoes_ataque = cerebros[a.id_jogador].opcoes_ataque if cerebros[a.id_jogador] != null else null
 		if contato.tentar(a, fisica, alvo, res):
 			fisica.lancar(fisica.posicao, res.velocidade, res.giro)
 			_registrar_toque(a)
