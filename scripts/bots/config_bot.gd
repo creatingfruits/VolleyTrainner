@@ -30,6 +30,8 @@ enum PreferenciaBloqueio { SIMPLES, DUPLO, MISTO }
 @export var distancia_afastar := 1.2
 ## Sem ninguém chamar a bola, cada bot reavalia quem vai nela a cada X s.
 @export var tempo_reavaliar_chamada := 0.15
+## No 1º toque, chama a bola se o próprio custo (s) estiver até isso acima do melhor.
+@export var margem_chamada := 0.25
 ## Prende o bot no próprio lado da quadra (não invade).
 @export var limitar_ao_proprio_lado := true
 
@@ -40,6 +42,14 @@ enum PreferenciaBloqueio { SIMPLES, DUPLO, MISTO }
 @export var bonus_libero := 0.15
 ## Ponta pegando bola do lado do outro ponta (por metro além do meio, normalizado).
 @export var penalidade_fora_da_zona := 0.4
+
+## Ajudar o jogador humano: se ele não chamar "MINHA!" até 'prazo_ajuda_humano' s depois do
+## último contato, os bots também vão nas bolas da zona dele.
+@export var ajudar_humano := false
+@export var prazo_ajuda_humano := 0.45
+## Líbero pode atacar? false = regra do líbero (não ataca acima da rede nem da zona de frente;
+## ainda joga bola de graça por baixo).
+@export var libero_ataca := false
 
 @export_group("Recepção e defesa")
 ## Bola alta e lenta no primeiro toque vai de toque (em vez de manchete).
@@ -74,26 +84,72 @@ enum PreferenciaBloqueio { SIMPLES, DUPLO, MISTO }
 @export var peso_explorar_bloqueio := 0.0
 ## 0 = sempre a jogada preferida; 1 = escolhe quase ao acaso.
 @export_range(0.0, 1.0, 0.01) var variedade_jogadas := 0.5
-## Disfarce dos sinais do corpo: 0 = corpo mostra a direção real do ataque (honesto);
-## 1 = corpo aponta para outra direção (finta). Iniciante é honesto, avançado disfarça.
+## Disfarce dos sinais do corpo: chance (0–1) de o corpo (ângulo da passada, ombro e olhar)
+## apontar para outra direção (finta). 0 = sempre honesto (iniciante); avançado finta mais.
 @export_range(0.0, 1.0, 0.01) var disfarce_sinais := 0.3
+## Na finta, quanto o corpo aponta para a isca (0 = direção real, 1 = isca).
+@export_range(0.0, 1.0, 0.01) var forca_finta := 0.85
+## Quanto o ângulo da passada segue o sinal do ataque (0 = sempre reto para a rede).
+@export_range(0.0, 1.0, 0.01) var angulo_passada_sinal := 0.9
 ## Distância das linhas (m) para os alvos de ataque (menor = mais arriscado).
 @export var margem_linhas_ataque := 0.8
 ## Carga do salto (0–1) na passada de ataque.
 @export_range(0.0, 1.0, 0.01) var carga_salto_ataque := 0.8
+## Distância mínima (m) da rede para decolar no ataque (levantamento colado na rede).
+@export var distancia_min_rede_decolagem := 0.3
+## Comprimento (m) da passada: o atacante espera a esta distância da decolagem e corre.
+@export var comprimento_passada := 1.4
+## Fração da velocidade máxima na chegada da passada.
+@export_range(0.3, 1.0, 0.01) var fracao_vel_passada := 0.8
+## Folga (s): começa a passada um pouco antes do último instante possível.
+@export var folga_passada := 0.1
+## Giro máximo (graus) do corpo em relação à corrida durante a passada (antes da revelação).
+@export var giro_max_corpo_passada := 40.0
+## Velocidade de corrida da passada usada nas contas de tempo (fração da máxima de frente).
+@export_range(0.5, 1.0, 0.01) var fracao_vel_corrida_passada := 0.8
+## O corpo mostra a direção do ataque (sinal, honesto ou disfarçado) só nos últimos X s.
+@export var tempo_revelar_direcao := 0.3
 ## Carga mínima quando a passada está atrasada (passada rápida).
 @export_range(0.0, 1.0, 0.01) var carga_minima_ataque := 0.15
+## Fração do erro de leitura ao ler o levantamento do próprio time (bola mais previsível).
+@export_range(0.0, 1.0, 0.01) var fator_erro_levantamento := 0.5
+## A leitura do levantamento fica "pronta" (erro residual) X s antes da batida (na decolagem).
+@export var antecedencia_erro_ataque := 0.35
 ## Fração do tempo de reação ao ler o levantamento do próprio levantador (o atacante já espera).
-@export_range(0.2, 1.0, 0.01) var antecipacao_ataque := 0.5
+@export_range(0.2, 1.0, 0.01) var antecipacao_ataque := 0.35
 ## Quanto o atacante evita bater no lado coberto pelo bloqueio (0–1).
 @export_range(0.0, 1.0, 0.01) var leitura_bloqueio := 0.5
 ## O olhar entrega o alvo real nos últimos X s antes da batida (sinal honesto final).
 @export var tempo_olhar_alvo := 0.12
 
+@export_group("Defesa e cobertura")
+## Quanto o defensor se desloca para a linha do ataque que leu no corpo do atacante (0–1).
+@export_range(0.0, 1.0, 0.01) var peso_leitura_sinal := 0.7
+## Profundidade (m da rede) onde o defensor procura a bola na linha lida (queda típica).
+@export var profundidade_leitura_defesa := 5.5
+## Só ajusta se o ponto lido estiver a menos disso (m) da posição-base do defensor.
+@export var alcance_leitura_defesa := 3.0
+## Janela (s antes da batida) em que o corpo do atacante adversário é lido (a passada).
+@export var janela_sinal_passada := 0.9
+## Fração do tempo de reação de quem cobre o ataque quando a bola volta do bloqueio.
+@export_range(0.2, 1.0, 0.01) var fator_reacao_cobertura := 0.6
+
 @export_group("Bloqueio")
 @export var preferencia_bloqueio: PreferenciaBloqueio = PreferenciaBloqueio.MISTO
 ## Chance de bloqueio duplo no modo MISTO.
 @export_range(0.0, 1.0, 0.01) var chance_bloqueio_duplo := 0.5
+## Distância (m) entre os centros dos dois bloqueadores no bloqueio duplo (colados).
+@export var separacao_bloqueio_duplo := 0.45
+## O parceiro só entra no bloqueio duplo se chega na rede com esta folga (s) antes da batida
+## (tempo de carregar e subir); senão o levantador bloqueia sozinho e o ponta defende.
+@export var folga_bloqueio_duplo := 0.45
+## Longe mais que isto (m) do lugar do bloqueio na hora de saltar: desiste e vai defender.
+@export var distancia_max_salto_bloqueio := 1.0
+## Enquanto o adversário monta a jogada, os pontas de um time que vai de bloqueio duplo esperam
+## a esta distância (m) da rede (mais fundo não chegam a tempo para fechar o bloqueio).
+@export var profundidade_espera_bloqueio_duplo := 2.2
+## Mais longe que isto (m) do lugar do bloqueio, o bloqueador ainda corre (sem carregar o salto).
+@export var distancia_colado_bloqueio := 0.4
 ## O bloqueador solta o salto X s depois do salto do atacante.
 @export var atraso_bloqueio := 0.12
 ## Erro de tempo do bloqueio (desvio, s).
@@ -111,6 +167,9 @@ enum PreferenciaBloqueio { SIMPLES, DUPLO, MISTO }
 @export_range(0.0, 1.0, 0.01) var chance_saque_viagem := 0.15
 ## Distância mínima (m) das linhas no alvo do saque com agressividade zero.
 @export var margem_saque := 1.8
+## Chance de saque curto (logo depois da linha de 3 m) e faixa de profundidade (m da rede).
+@export_range(0.0, 1.0, 0.01) var chance_saque_curto := 0.1
+@export var saque_curto_z := Vector2(1.6, 3.2)
 ## Quanto atrás da linha de fundo (m) o sacador fica.
 @export var recuo_saque_flutuante := 1.0
 @export var recuo_saque_viagem := 3.0

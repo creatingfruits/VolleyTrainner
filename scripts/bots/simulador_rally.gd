@@ -25,7 +25,7 @@ var atletas: Array[Atleta] = []
 var cerebros: Array[CerebroBot] = []
 var res := Contato.Resultado.new()
 var toques: Array[Toque] = []
-## Picos de salto: [atleta, tempo] na ordem em que aconteceram.
+## Picos de salto: [atleta, tempo]; saltos (decolagens): [atleta, tempo, carga, posição].
 var picos: Array = []
 var saltos: Array = []
 var vel_max_horizontal := 0.0
@@ -36,10 +36,12 @@ var cruzamentos: Array = []
 var fim := false
 var _vy_anterior := PackedFloat32Array()
 var _estado_anterior := PackedInt32Array()
+var _carga_anterior := PackedFloat32Array()
 var _lancou_saque := false
 
 
-func _init(cfg_lado1: ConfigBot, cfg_lado2: ConfigBot, form: Formacao4x4, semente := 1) -> void:
+## 'humano' = índice do atleta que fica sem cérebro, como o jogador humano parado (-1 = nenhum).
+func _init(cfg_lado1: ConfigBot, cfg_lado2: ConfigBot, form: Formacao4x4, semente := 1, humano := -1) -> void:
 	quadra = load("res://data/quadra_oficial.tres")
 	var cb: ConfigBola = load("res://data/bola_oficial.tres")
 	var cc: ConfigContato = load("res://data/contato_padrao.tres")
@@ -53,12 +55,15 @@ func _init(cfg_lado1: ConfigBot, cfg_lado2: ConfigBot, form: Formacao4x4, sement
 	for i in 8:
 		var lado := 1 if i < 4 else -1
 		var cfg := cfg_lado1 if lado == 1 else cfg_lado2
-		var a := Atleta.new()
+		var a: Atleta = AtletaJogador.new() if i == humano else Atleta.new()
 		a.config = ConfigAtleta.new()
 		a.config.tecnica = cfg.tecnica
 		a.lado = lado
 		a.id_jogador = i
-		a._ready()
+		if i == humano:
+			a.pose.destro = a.config.destro  # fora da árvore: o _ready do AtletaJogador pede a câmera
+		else:
+			a._ready()
 		contexto.papeis[i] = papeis[i % 4]
 		a.teleportar(form.posicao(form.recepcao, papeis[i % 4], lado))
 		a.yaw = 0.0 if lado == 1 else 180.0
@@ -66,9 +71,25 @@ func _init(cfg_lado1: ConfigBot, cfg_lado2: ConfigBot, form: Formacao4x4, sement
 		contexto.atletas.append(a)
 	for i in 8:
 		var cfg := cfg_lado1 if i < 4 else cfg_lado2
-		cerebros.append(CerebroBot.new(atletas[i], contexto, cfg, form, semente * 31 + i))
+		cerebros.append(null if i == humano else CerebroBot.new(atletas[i], contexto, cfg, form, semente * 31 + i))
 	_vy_anterior.resize(8)
 	_estado_anterior.resize(8)
+	_carga_anterior.resize(8)
+
+
+## Alturas e impulsões variadas por papel, como no Modo4x4 (_config_bot_atleta).
+func variar_atletas() -> void:
+	for a in atletas:
+		var c := a.config
+		var r := RandomNumberGenerator.new()
+		r.seed = 1000 + a.id_jogador
+		match contexto.papel(a):
+			ContextoJogo.Papel.LEVANTADOR: c.altura = r.randf_range(1.74, 1.86)
+			ContextoJogo.Papel.LIBERO: c.altura = r.randf_range(1.66, 1.78)
+			_: c.altura = r.randf_range(1.80, 1.94)
+		c.impulsao = r.randf_range(0.45, 0.62)
+		c.destro = r.randf() > 0.15
+		a.pose.destro = c.destro
 
 
 func liberar() -> void:
@@ -153,6 +174,15 @@ func passo() -> bool:
 	return not fim
 
 
+## Força um bloqueio: o atleta 'bloqueador' devolve a bola com a velocidade 'vel' (como um
+## contato de BLOQUEIO de verdade: conta toque, avisa os cérebros). Para testar a cobertura.
+func simular_bloqueio(bloqueador: Atleta, vel: Vector3) -> void:
+	fisica.lancar(fisica.posicao, vel)
+	res.acao = Atleta.Acao.BLOQUEIO
+	res.qualidade = 0.6
+	_registrar_toque(bloqueador)
+
+
 func _checar_lancamento_saque() -> void:
 	var s := contexto.sacador
 	if contexto.fase != ContextoJogo.Fase.SAQUE or s == null or _lancou_saque:
@@ -166,11 +196,12 @@ func _registrar_salto(i: int, a: Atleta) -> void:
 	var vy := a.velocidade.y
 	if a.estado == Atleta.Estado.AR:
 		if _estado_anterior[i] != Atleta.Estado.AR:
-			saltos.append([a, contexto.tempo])
+			saltos.append([a, contexto.tempo, _carga_anterior[i], a.posicao_fisica()])
 		if _vy_anterior[i] > 0.0 and vy <= 0.0:
 			picos.append([a, contexto.tempo])
 	_vy_anterior[i] = vy
 	_estado_anterior[i] = a.estado
+	_carga_anterior[i] = a.carga
 
 
 func _registrar_toque(a: Atleta) -> void:

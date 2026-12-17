@@ -29,9 +29,10 @@ extends Resource
 	Vector3(2.5, 0, 0.6), Vector3(-2.8, 0, 4.8), Vector3(3.7, 0, 5.0), Vector3(-0.6, 0, 7.4)]
 
 @export_group("Ataque")
-## Depois do primeiro toque: atacantes recuam para começar a passada; levantador vai para a zona.
+## Depois do primeiro toque: atacantes vão para o início da passada (≈ comprimento_passada atrás
+## da decolagem); levantador vai para a zona.
 @export var transicao: Array[Vector3] = [
-	Vector3(1.0, 0, 1.1), Vector3(-4.3, 0, 4.0), Vector3(4.1, 0, 4.0), Vector3(0.0, 0, 6.2)]
+	Vector3(1.0, 0, 1.1), Vector3(-4.0, 0, 2.9), Vector3(3.9, 0, 2.9), Vector3(0.0, 0, 6.2)]
 ## Onde cada papel bate na bola (x, z; y ignorado). Líbero = bola de fundo (atrás da linha de 3 m).
 @export var pontos_ataque: Array[Vector3] = [
 	Vector3(0.5, 0, 0.8), Vector3(-3.5, 0, 0.9), Vector3(3.5, 0, 0.9), Vector3(0.0, 0, 3.6)]

@@ -74,6 +74,9 @@ static func alvo_saque(cfg: ConfigBot, quadra: ConfigQuadra, rng: RandomNumberGe
 	var hw := quadra.meia_largura()
 	var fundo := quadra.meio_comprimento()
 	var m := lerpf(cfg.margem_saque, 0.4, cfg.agressividade_saque)
+	if rng.randf() < cfg.chance_saque_curto:
+		# Saque curto: cai logo depois da linha de 3 m, longe dos passadores do fundo.
+		return Vector3(rng.randf_range(-hw + m, hw - m), 0, -rng.randf_range(cfg.saque_curto_z.x, cfg.saque_curto_z.y))
 	var z_min := lerpf(3.0, 5.5, cfg.agressividade_saque * rng.randf())
 	return Vector3(rng.randf_range(-hw + m, hw - m), 0, -rng.randf_range(z_min, fundo - m))
 
