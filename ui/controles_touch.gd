@@ -195,7 +195,7 @@ func _draw() -> void:
 		if id == destaque:
 			aro = 3.0 + 2.5 * (0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.012))
 		draw_arc(c, r, 0.0, TAU, 40, Color(COR_OURO, a), aro)
-		if id == &"saltar" and carga_salto >= 0.0:
+		if id == &"acao" and carga_salto >= 0.0:
 			draw_arc(c, r + 7.0, -PI * 0.5, -PI * 0.5 + TAU * carga_salto, 40, Color(1, 1, 1, 0.9), 6.0)
 		var texto: String = b["rotulo"]
 		var tam := int(18 * controles.tamanho_botoes)

@@ -25,6 +25,9 @@ var _salto_de_ataque := false
 ## Botões que estão segurados agora (pelos sinais de apertar/soltar).
 var _segurados := {}
 var _carregando_saque := false
+## Ação lógica que o botão de ação disparou ao ser apertado (a mesma é solta depois).
+var _id_acao_ativa: StringName = &""
+var _guia: GuiaBola
 var _forca_saque := 0.0
 var _barra: BarraForca
 var _arco_cache := [-1, Vector3.INF, -1.0]  # tipo, alvo, força do último arco calculado
@@ -32,15 +35,23 @@ var _dt_real := 0.0
 ## Marcadores no chão: para onde a bola vai (principal) e as opções de levantamento.
 var _marcador: MarcadorAlvo
 var _marcadores_lev: Array[MarcadorAlvo] = []
-## Botões de escolha do levantamento: id, texto, posição (a partir do canto inferior direito).
-const BOTOES_LEV := [
-	[&"lev_frente", "FRENTE", Vector2(443, 440)], [&"lev_costas", "COSTAS", Vector2(331, 440)],
-	[&"lev_passar", "2ª BOLA", Vector2(219, 440)], [&"lev_altura", "MÉDIA", Vector2(95, 440)]]
-const RAIO_BOTAO_LEV := 46.0
-## Botões de tipo de saque (aparecem antes do lançamento).
-const BOTOES_SAQUE := [
-	[&"saque_baixo", "BAIXO", Vector2(319, 440)], [&"saque_cima", "CIMA", Vector2(207, 440)],
-	[&"saque_viagem", "VIAGEM", Vector2(95, 440)]]
+## Botões na tela (a partir do canto inferior direito): UM botão de ação que muda sozinho
+## conforme a jogada, o mergulho e até dois botões pequenos (tipo de saque / altura do
+## levantamento e "2ª bola"). Os ids antigos (manchete, toque, ataque...) continuam existindo
+## só como ações lógicas: o botão de ação os aciona (e o teclado também).
+const POS_ACAO := Vector2(150, 160)
+const RAIO_ACAO := 104.0
+const POS_MERGULHO := Vector2(330, 90)
+const RAIO_MERGULHO := 56.0
+const POS_CHIP_A := Vector2(310, 250)
+const POS_CHIP_B := Vector2(150, 350)
+const RAIO_CHIP := 52.0
+## Só vale tocar/receber sozinho (botão de ação) se a bola vai cair a até esta distância (m).
+const DIST_ACAO_BOLA := 5.0
+## Mais longe da rede que isto (m), o 3º toque é manchete (não dá para atacar do fundo).
+const DIST_ATAQUE_MAX_Z := 5.0
+const NOME_SAQUE := {TipoSaque.Tipo.POR_BAIXO: "BAIXO", TipoSaque.Tipo.FLUTUANTE: "CIMA",
+	TipoSaque.Tipo.VIAGEM: "VIAGEM"}
 const TIPO_POR_BOTAO := {&"saque_baixo": TipoSaque.Tipo.POR_BAIXO,
 	&"saque_cima": TipoSaque.Tipo.FLUTUANTE, &"saque_viagem": TipoSaque.Tipo.VIAGEM}
 ## Recalcular o arco do saque só quando a mira (m) ou a força mudarem mais que isto.
@@ -82,6 +93,9 @@ func _ready() -> void:
 	bola = Bola.new()
 	bola.config_bola = config_bola
 	bola.config_quadra = quadra
+	bola.escala_visual = controles_cfg.escala_visual_bola
+	bola.escala_por_metro = controles_cfg.escala_bola_por_metro
+	bola.escala_max = controles_cfg.escala_bola_max
 	mundo.add_child(bola)
 
 	# Sons: dentro do mundo 3D (mesmo viewport do ouvinte), ouvindo pelos olhos do jogador.
@@ -120,22 +134,16 @@ func _criar_interface() -> void:
 	add_child(_camada)
 	controles = ControlesTouch.new(controles_cfg)
 	_camada.add_child(controles)
-	controles.adicionar_botao(&"saltar", "SALTAR", Vector2(105, 115), 72)
-	controles.adicionar_botao(&"manchete", "MANCHETE", Vector2(270, 82), 54)
-	controles.adicionar_botao(&"toque", "TOQUE", Vector2(250, 235), 52)
-	controles.adicionar_botao(&"ataque", "ATAQUE", Vector2(105, 290), 56)
-	controles.adicionar_botao(&"peixinho", "PEIXINHO", Vector2(420, 72), 46)
-	controles.adicionar_botao(&"chamar", "MINHA!", Vector2(400, 200), 40)
-	# Escolhas do levantamento (aparecem só na hora de levantar).
-	for i in BOTOES_LEV.size():
-		var b: Array = BOTOES_LEV[i]
-		controles.adicionar_botao(b[0], b[1], b[2], RAIO_BOTAO_LEV)
-		controles.definir_visivel(b[0], false)
-	for b in BOTOES_SAQUE:
-		controles.adicionar_botao(b[0], b[1], b[2], RAIO_BOTAO_LEV)
-		controles.definir_visivel(b[0], false)
-	controles.botao_apertado.connect(_ao_apertar)
-	controles.botao_solto.connect(_ao_soltar)
+	controles.adicionar_botao(&"acao", "PULAR", POS_ACAO, RAIO_ACAO)
+	controles.adicionar_botao(&"peixinho", "MERGULHO", POS_MERGULHO, RAIO_MERGULHO)
+	controles.adicionar_botao(&"chip_a", "", POS_CHIP_A, RAIO_CHIP)
+	controles.adicionar_botao(&"chip_b", "2ª BOLA", POS_CHIP_B, RAIO_CHIP)
+	controles.definir_visivel(&"chip_a", false)
+	controles.definir_visivel(&"chip_b", false)
+	controles.botao_apertado.connect(_ao_botao)
+	controles.botao_solto.connect(_ao_botao_solto)
+	_guia = GuiaBola.new()
+	_camada.add_child(_guia)
 
 
 	_rotulo_msg = _rotulo(26, COR_OURO)
@@ -161,6 +169,70 @@ func _rotulo(tam: int, cor: Color) -> Label:
 	r.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return r
+
+
+## Botões da tela -> ações lógicas.
+func _ao_botao(id: StringName) -> void:
+	match id:
+		&"acao":
+			if _id_acao_ativa != &"":
+				return  # já tem um dedo no botão de ação
+			_id_acao_ativa = _id_acao()
+			_ao_apertar(_id_acao_ativa)
+		&"chip_a":
+			if _jogador_sacando():
+				var t := ((modo.tipo_saque_jogador + 1) % NOME_SAQUE.size()) as TipoSaque.Tipo
+				modo.tipo_saque_jogador = t
+				_mostrar(Contato.descricao(t), 2.0)
+			else:
+				_ao_apertar(&"lev_altura")
+		&"chip_b":
+			_ao_apertar(&"lev_passar")
+		_:
+			_ao_apertar(id)
+
+
+func _ao_botao_solto(id: StringName) -> void:
+	if id == &"acao":
+		if _id_acao_ativa != &"":
+			_ao_soltar(_id_acao_ativa)
+		_id_acao_ativa = &""
+	elif id != &"chip_a" and id != &"chip_b":
+		_ao_soltar(id)
+
+
+## O que o botão de ação faz agora (id lógico). Ele muda com a jogada: sacar, receber (manchete),
+## levantar (toque) ou pular/atacar/bloquear. No ar, bate (ou bloqueia).
+func _id_acao() -> StringName:
+	if _jogador_sacando() or not jogador.no_chao():
+		return &"ataque"
+	var c := modo.contexto
+	if c.fase == ContextoJogo.Fase.BOLA_EM_JOGO and c.ultimo_toque != jogador \
+			and ContextoJogo.lado_do_ponto(c.previsao_ponto) == jogador.lado:
+		var p := jogador.posicao_fisica()
+		if Vector2(c.previsao_ponto.x - p.x, c.previsao_ponto.z - p.z).length() <= DIST_ACAO_BOLA:
+			if c.toques_lado == 1 and c.papel(jogador) == ContextoJogo.Papel.LEVANTADOR:
+				return &"toque"
+			if c.toques_lado <= 1:
+				return &"manchete"
+			# 3º toque: ataca perto da rede; lá no fundo só dá para devolver de manchete.
+			if absf(p.z) > DIST_ATAQUE_MAX_Z:
+				return &"manchete"
+	return &"ataque"
+
+
+func _rotulo_acao() -> String:
+	if _jogador_sacando():
+		return "SACAR"
+	if not jogador.no_chao():
+		return "BLOQUEAR" if _vai_bloquear() else "BATER"
+	match _id_acao():
+		&"toque": return "LEVANTAR"
+		&"manchete": return "RECEBER"
+	if _vai_bloquear():
+		return "BLOQUEAR"
+	var c := modo.contexto
+	return "ATACAR" if c.lado_posse == jogador.lado and c.toques_lado >= 2 else "PULAR"
 
 
 func _ao_apertar(id: StringName) -> void:
@@ -243,10 +315,10 @@ func _atualizar_saque() -> void:
 	var antes := _jogador_sacando() and not modo.saque_lancado()
 	if not antes:
 		_carregando_saque = false
-	for b in BOTOES_SAQUE:
-		controles.definir_visivel(b[0], antes)
-		var marcado: bool = TIPO_POR_BOTAO[b[0]] == modo.tipo_saque_jogador
-		controles.renomear_botao(b[0], ("✓ " + b[1]) if marcado else b[1])
+	if antes:
+		controles.definir_visivel(&"chip_a", true)
+		controles.definir_visivel(&"chip_b", false)
+		controles.renomear_botao(&"chip_a", NOME_SAQUE[modo.tipo_saque_jogador])
 	_barra.visible = antes
 	if not antes:
 		return
@@ -291,16 +363,15 @@ func _hora_de_levantar() -> bool:
 
 
 func _atualizar_botoes_levantamento() -> void:
-	var mostrar := _hora_de_levantar()
-	for b in BOTOES_LEV:
-		controles.definir_visivel(b[0], mostrar)
+	var mostrar := _hora_de_levantar() and not _jogador_sacando()
+	if not _jogador_sacando():
+		controles.definir_visivel(&"chip_a", mostrar)
+	controles.definir_visivel(&"chip_b", mostrar)
 	if not mostrar:
 		return
-	for id in ESCOLHA_POR_BOTAO:
-		var nome: String = BOTOES_LEV.filter(func(x): return x[0] == id)[0][1]
-		var marcado: bool = modo.escolha_levantamento == ESCOLHA_POR_BOTAO[id]
-		controles.renomear_botao(id, ("✓ " + nome) if marcado else nome)
-	controles.renomear_botao(&"lev_altura", NOMES_ALTURA[modo.altura_levantamento])
+	controles.renomear_botao(&"chip_a", NOMES_ALTURA[modo.altura_levantamento])
+	var marcado := modo.escolha_levantamento == Modo4x4.LEV_PASSAR
+	controles.renomear_botao(&"chip_b", "✓ 2ª BOLA" if marcado else "2ª BOLA")
 
 
 ## No ar: bloqueio se o adversário está com a bola e o jogador está na rede sem passada
@@ -344,17 +415,22 @@ func _process(delta: float) -> void:
 	if jogador.estado == Atleta.Estado.CHAO and not _segurados.has(&"ataque"):
 		_salto_de_ataque = false  # ex.: reposicionado entre rallies sem aterrissar
 	_atualizar_saque()
+	# Rede de segurança: pulo "segurado" sem nenhum dedo nos botões de pulo/ataque solta sozinho
+	# (o saque em viagem salta sozinho e fica de fora).
+	if jogador.segurando_salto and not _segurados.has(&"ataque") and not _segurados.has(&"saltar") \
+			and not modo._saque_humano_ativo and _id_acao_ativa == &"":
+		jogador.segurando_salto = false
 	jogador.entrada_mover = controles.vetor_mover
 	jogador.olhar(controles.consumir_olhar())
 	maos.aplicar_pose(jogador.pose, delta)
 	controles.carga_salto = jogador.carga if jogador.estado == Atleta.Estado.CARREGANDO else -1.0
-	controles.renomear_botao(&"ataque", "SACAR" if _jogador_sacando() else
-		("BLOQUEIO" if _vai_bloquear() else "ATAQUE"))
+	controles.renomear_botao(&"acao", _rotulo_acao())
 	_atualizar_botoes_levantamento()
 	feedback.atualizar(_dt_real, delta, Sessao.ajudas_visuais)
 	_atualizar_camera_lenta()
+	_atualizar_guia_bola()
 	_atualizar_marcadores()
-	controles.destaque = _acao_sugerida()
+	controles.destaque = &"acao" if (_acao_sugerida() != &"" or _jogador_sacando()) else &""
 	_tempo_msg -= delta
 	_rotulo_msg.modulate.a = clampf(_tempo_msg * 2.0, 0.0, 1.0)
 	if _rotulo_fps.visible:
@@ -424,12 +500,53 @@ func _mostrar_opcoes_toque() -> void:
 	_marcador.mostrar(opcoes[escolhido], Modo4x4.NOMES_LEVANTAMENTO[escolhido].to_upper())
 
 
+## Anel em volta da bola (sempre do tamanho legível) com a distância até a mão e, se a bola
+## está fora da tela, uma seta na borda apontando para onde ela está. Fica dourado quando a bola
+## já está ao alcance da ação do momento. Faz parte das ajudas visuais (liga/desliga no menu).
+func _atualizar_guia_bola() -> void:
+	var c := modo.contexto
+	var em_jogo := bola.ativa and (c.fase == ContextoJogo.Fase.BOLA_EM_JOGO or
+		(c.fase == ContextoJogo.Fase.SAQUE and modo.saque_lancado()))
+	if Sessao.autojogo or not Sessao.ajudas_visuais or not em_jogo:
+		_guia.esconder()
+		return
+	var cam := pipeline.camera_bola
+	var p := bola.fisica.posicao
+	var tela := get_viewport().get_visible_rect().size / Vector2(pipeline.viewport_bola.size)
+	var centro := cam.unproject_position(p) * tela
+	var lado := cam.global_transform.basis.x * bola.fisica.raio()
+	var raio_px := absf((cam.unproject_position(p + lado) * tela).x - centro.x) * bola.escala_visual
+	var acao := _acao_do_guia()
+	var alcance := false
+	var dist := -1.0
+	if acao != Atleta.Acao.NENHUMA:
+		alcance = modo.contato.qualidade(jogador, acao, p) >= 0.0
+		dist = p.distance_to(jogador.ponto_contato(acao))
+	_guia.atualizar(centro, raio_px, cam.is_position_behind(p), alcance, dist)
+
+
+## Ação cujo alcance o guia mostra: a armada; senão a do botão de ação (no ar: a cortada).
+func _acao_do_guia() -> Atleta.Acao:
+	if modo.acao_armada_jogador != Atleta.Acao.NENHUMA:
+		return modo.acao_armada_jogador
+	if not jogador.no_chao():
+		return Atleta.Acao.ATAQUE
+	match _id_acao():
+		&"toque": return Atleta.Acao.TOQUE
+		&"manchete": return Atleta.Acao.MANCHETE
+	return Atleta.Acao.NENHUMA
+
+
 ## Câmera lenta enquanto a cortada está armada no ar (dá tempo de mirar).
 func _atualizar_camera_lenta() -> void:
 	if Sessao.autojogo:
 		return  # simulação acelerada controla o tempo sozinha
-	var lenta := modo.acao_armada_jogador == Atleta.Acao.ATAQUE
-	var alvo := controles_cfg.camera_lenta if lenta else 1.0
+	var armada := modo.acao_armada_jogador
+	var alvo := 1.0
+	if armada == Atleta.Acao.ATAQUE:
+		alvo = controles_cfg.camera_lenta
+	elif (armada == Atleta.Acao.TOQUE or armada == Atleta.Acao.MANCHETE) and bola.ativa:
+		alvo = controles_cfg.camera_lenta_toque  # dá tempo de ajustar a mira da bola que chega
 	var passo := controles_cfg.transicao_camera_lenta * _dt_real
 	Engine.time_scale = move_toward(Engine.time_scale, alvo, passo)
 

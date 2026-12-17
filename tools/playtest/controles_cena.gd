@@ -255,7 +255,7 @@ func test_bloqueio_perto_da_rede_contra_ataque_adversario() -> void:
 	_bola_deles(2)
 	_por(Vector3(0.0, 0, 0.6))
 	_passo(5)
-	verificar_igual(cena.controles._botoes[&"ataque"]["rotulo"], "BLOQUEIO", "botão mostra BLOQUEIO parado na rede")
+	verificar_igual(cena.controles._botoes[&"acao"]["rotulo"], "BLOQUEAR", "botão de ação mostra BLOQUEAR parado na rede")
 	_apertar(&"ataque", 20)
 	_passo(2)
 	verificar_igual(jog.acao, Atleta.Acao.BLOQUEIO, "saltar parado na rede bloqueia")
@@ -441,6 +441,68 @@ func test_segundo_toque_no_botao_toque_faz_na_hora() -> void:
 	cena._ao_apertar(&"toque")
 	cena._ao_soltar(&"toque")
 	verificar_igual(modo.acao_armada_jogador, Atleta.Acao.TOQUE, "botão volta a responder depois")
+	_desmontar()
+
+
+## Pedido do dono (v0.6): poucos botões. Um botão de ação que muda com a jogada.
+func test_botao_de_acao_muda_com_a_jogada() -> void:
+	_montar(ContextoJogo.Papel.LIBERO)
+	_por(Vector3(0.5, 0, 5.0))
+	var rot := func() -> String: return cena.controles._botoes[&"acao"]["rotulo"]
+	_passo(3)
+	verificar_igual(rot.call(), "PULAR", "sem bola em jogo no meu lado: pular")
+	# Saque do adversário vindo na minha direção: receber (manchete).
+	_bola_deles(0)
+	modo.contexto.ultimo_toque = null
+	modo.contexto.toques_lado = 0
+	modo.contexto.lado_posse = jog.lado
+	modo.contexto.previsao_ponto = Vector3(0.8, 0, 5.5)
+	_passo(3)
+	verificar_igual(rot.call(), "RECEBER", "bola vindo para mim: receber")
+	verificar_igual(cena._id_acao(), &"manchete", "o botão de ação faz manchete")
+	# 3º toque do meu time: perto da rede ataca; lá no fundo só dá para devolver de manchete.
+	_bola_nossa(2)
+	_por(Vector3(0.5, 0, 5.6))
+	modo.contexto.previsao_ponto = Vector3(0.8, 0, 5.9)
+	_passo(3)
+	verificar_igual(rot.call(), "RECEBER", "3º toque no fundo da quadra: manchete")
+	_por(Vector3(0.5, 0, 3.5))
+	modo.contexto.previsao_ponto = Vector3(0.8, 0, 3.8)
+	_passo(3)
+	verificar_igual(rot.call(), "ATACAR", "3º toque perto da rede: atacar")
+	_desmontar()
+
+
+func test_botao_de_acao_levantador_levanta() -> void:
+	_montar(ContextoJogo.Papel.LEVANTADOR)
+	var zona := modo.zona_levantador(1)
+	_por(zona)
+	_bola_nossa(1)
+	modo.contexto.previsao_ponto = zona + Vector3(0.3, 0, 0.3)
+	_passo(3)
+	verificar_igual(cena.controles._botoes[&"acao"]["rotulo"], "LEVANTAR", "levantador com o 1º toque feito: levantar")
+	cena._ao_botao(&"acao")
+	cena._ao_botao_solto(&"acao")
+	verificar_igual(modo.acao_armada_jogador, Atleta.Acao.TOQUE, "botão de ação arma o toque")
+	verificar_igual(modo.contexto.chamada, jog, "quem aperta assume a bola (minha!)")
+	_desmontar()
+
+
+## O ímã de posição leva a mão até a bola quando o jogador parou um pouco longe.
+func test_ima_de_posicao_leva_a_mao_ate_a_bola() -> void:
+	_montar(ContextoJogo.Papel.LIBERO)
+	_bola_deles(0)
+	modo.contexto.ultimo_toque = null
+	_por(Vector3(1.0, 0, 5.0))
+	var pc := jog.ponto_contato(Atleta.Acao.MANCHETE)
+	# Bola caindo 1,5 m ao lado da mão (fora do alcance da manchete) — só o ímã resolve.
+	var queda := pc + Vector3(1.5, 0.0, 0.0)
+	modo.bola.lancar(queda + Vector3(0, 1.0, 0), Vector3.ZERO)
+	cena._ao_apertar(&"manchete")
+	cena._ao_soltar(&"manchete")
+	for i in 150:
+		_passo()
+	verificar_igual(_contatos_do_jogador(Atleta.Acao.MANCHETE).size(), 1, "o ímã levou a mão até a bola")
 	_desmontar()
 
 

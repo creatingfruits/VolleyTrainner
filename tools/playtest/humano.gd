@@ -99,18 +99,49 @@ func configurar(cena: Node, metricas, semente: int) -> void:
 
 # =================================================================== Touch
 
+## Ação lógica (o que o humano quer fazer) -> botão que existe na tela (v0.6: um botão de ação).
+const BOTAO_REAL := {&"manchete": &"acao", &"toque": &"acao", &"ataque": &"acao", &"saltar": &"acao",
+	&"lev_passar": &"chip_b", &"lev_altura": &"chip_a"}
+## Ações sem botão na tela (a direção do levantamento vem do olhar; só o teclado as tem).
+var _logicos: Dictionary = {}
+
+
+func _real(id: StringName) -> StringName:
+	return BOTAO_REAL.get(id, id)
+
+
 func _centro(id: StringName) -> Vector2:
-	return ctl._centro_botao(ctl._botoes[id])
+	return ctl._centro_botao(ctl._botoes[_real(id)])
 
 
 ## Encosta o dedo no botão (como na tela). Devolve false se o botão não estava lá (escondido).
 func apertar(id: StringName, segurar_s := 0.08) -> bool:
 	if _seg.has(id):
 		return false
-	var b: Dictionary = ctl._botoes.get(id, {})
-	if b.is_empty() or not b["visivel"]:
+	var real := _real(id)
+	if real == &"acao":
+		# Um dedo só no botão de ação: levanta o dedo de qualquer outra ação lógica antes.
+		for outro in _seg.keys():
+			if outro != id and _real(outro) == &"acao":
+				soltar(outro)
+	if not ctl._botoes.has(real):
+		# Sem botão na tela (FRENTE/COSTAS vêm do olhar): só vale na hora de levantar, como se
+		# o botão existisse; aciona a ação lógica direto (como o teclado).
+		if not jogo._hora_de_levantar():
+			m.inc("botao_escondido_" + str(id))
+			return false
+		jogo._ao_apertar(id)
+		_seg[id] = [-1, -1.0 if segurar_s < 0.0 else modo.tempo + segurar_s]
+		_logicos[id] = true
+		m.inc("apertos")
+		return true
+	var b: Dictionary = ctl._botoes[real]
+	if not b["visivel"]:
 		m.inc("botao_escondido_" + str(id))
 		return false
+	if real == &"acao" and jogo._id_acao() != id:
+		# O botão único escolheria outra ação: é assim que o jogador de verdade veria. Anota.
+		m.inc("acao_contextual_%s_queria_%s" % [jogo._id_acao(), id])
 	var e := InputEventScreenTouch.new()
 	e.index = _prox_dedo
 	e.position = _centro(id)
@@ -118,7 +149,7 @@ func apertar(id: StringName, segurar_s := 0.08) -> bool:
 	_prox_dedo = DEDO_BOTAO0 + (_prox_dedo - DEDO_BOTAO0 + 1) % 6
 	var antes := ctl._dedos_botao.size()
 	ctl._tratar_toque(e)
-	if ctl._dedos_botao.size() == antes or ctl._dedos_botao.get(e.index, &"") != id:
+	if ctl._dedos_botao.size() == antes or ctl._dedos_botao.get(e.index, &"") != real:
 		m.inc("toque_errou_botao_" + str(id))
 		ctl._dedos_botao.erase(e.index)
 		return false
@@ -129,6 +160,11 @@ func apertar(id: StringName, segurar_s := 0.08) -> bool:
 
 func soltar(id: StringName) -> void:
 	if not _seg.has(id):
+		return
+	if _logicos.has(id):
+		_logicos.erase(id)
+		jogo._ao_soltar(id)
+		_seg.erase(id)
 		return
 	var e := InputEventScreenTouch.new()
 	e.index = _seg[id][0]
@@ -647,11 +683,13 @@ func _executar_saque() -> void:
 	elif _t_saque_bater < 0.0 and agora >= _t_saque_lancar - 0.4 and not _escolheu:
 		# Escolhe o tipo nos botões (se estiverem na tela).
 		_escolheu = true
-		var tipos := [&"saque_baixo", &"saque_cima", &"saque_viagem"]
-		var id: StringName = tipos[rng.randi() % 3]
-		if ctl._botoes.has(id):
-			apertar(id)
-			m.inc("saque_tipo_" + str(id))
+		var alvo_tipo := rng.randi() % 3
+		var voltas := (alvo_tipo - int(modo.tipo_saque_jogador) + 3) % 3
+		for _v in voltas:  # o botão pequeno troca o tipo a cada toque
+			soltar(&"chip_a")
+			apertar(&"chip_a", 0.0)
+			soltar(&"chip_a")
+		m.inc("saque_tipo_%d" % int(modo.tipo_saque_jogador))
 	var v := mira_para(_alvo_mira)
 	olhar_para(v.x, v.y, 1.0 / 120.0)
 	if agora >= _t_saque_lancar and _t_saque_bater < 0.0:
@@ -775,9 +813,9 @@ func _macaco() -> void:
 	if estado == Atleta.Estado.PEIXINHO or estado == Atleta.Estado.CAIDO:
 		m.inc("macaco_durante_peixinho")
 	# Sonda de resposta: ATAQUE no chão (fora do saque) tem que começar a carregar o salto.
-	var outro_dedo := (ctl.esta_segurando(&"saltar") if id == &"ataque" else ctl.esta_segurando(&"ataque"))
+	var outro_dedo := false  # um botão de ação só: não há "outro dedo"
 	if estado == Atleta.Estado.CHAO and not outro_dedo and not jogo._jogador_sacando() \
-			and (id == &"ataque" or id == &"saltar"):
+			and (id == &"ataque" or id == &"saltar") and jogo._id_acao() == &"ataque":
 		_sonda = {"id": id, "t": modo.tempo, "esperado": "carregar", "segurava_antes": _segurava_antes}
 	if id == &"peixinho" and estado == Atleta.Estado.CHAO:
 		_mono_prox = modo.tempo + 0.15  # logo depois do mergulho, aperta mais coisa
@@ -800,14 +838,14 @@ func _vigiar(dt: float) -> void:
 	# 2. Ataque armado por muito tempo (ex.: caído depois do peixinho, câmera lenta junto).
 	_contar_preso("armada_ataque_mais_de_2s", armada == Atleta.Acao.ATAQUE, 2.0, dt)
 	# 3. Salto "segurado" sem nenhum dedo no SALTAR/ATAQUE.
-	var dedo_salto := ctl.esta_segurando(&"saltar") or ctl.esta_segurando(&"ataque")
+	var dedo_salto := ctl.esta_segurando(&"acao") or ctl.esta_segurando(&"saltar") or ctl.esta_segurando(&"ataque")
 	_contar_preso("segurando_salto_sem_dedo", jog.segurando_salto and not dedo_salto \
 		and not modo.get("_saque_humano_ativo"), 0.1, dt)
 	# 4. Carregando o salto sem segurar.
 	_contar_preso("carregando_sem_segurar", jog.estado == Atleta.Estado.CARREGANDO and not jog.segurando_salto, 0.1, dt)
 	# 5. "Salto de ataque" pendurado no chão (o próximo SALTAR viraria ataque/bloqueio).
 	_contar_preso("salto_de_ataque_preso_no_chao", jogo._salto_de_ataque and jog.estado == Atleta.Estado.CHAO \
-		and not ctl.esta_segurando(&"ataque"), 0.5, dt)
+		and not ctl.esta_segurando(&"acao"), 0.5, dt)
 	# 6. Ação aberta por tempo demais.
 	_contar_preso("mesma_acao_aberta_mais_de_1_5s", jog.acao != Atleta.Acao.NENHUMA and jog.acao == _acao_anterior, 1.5, dt)
 	_acao_anterior = jog.acao
