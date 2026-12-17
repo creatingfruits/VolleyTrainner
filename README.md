@@ -17,20 +17,31 @@ Foco em leitura de jogada, timing e decisão, com física, medidas e tempos do v
    toque em **Configurações** → ative **Permitir desta fonte** (para o navegador ou gerenciador de arquivos) → volte e toque em **Instalar**.
 4. Para atualizar, baixe o APK novo e instale por cima (os dados são mantidos).
 
-## Controles (Partida 4x4 — v0.4)
+## Controles (Partida 4x4 — v0.5)
 | Ação | Celular | PC (depuração) |
 |---|---|---|
 | Andar | Arraste o dedo na metade esquerda (o joystick aparece onde você tocar) | W A S D |
-| Olhar / mirar | Arraste o dedo na metade direita (a mira no centro da tela é para onde a bola vai) | Arrastar com o mouse |
-| Saltar | **Segure SALTAR** para carregar (anel branco) e solte. Correr antes (passada) faz pular mais alto | Espaço |
-| Manchete (recepção/defesa) | **MANCHETE** — a bola vai para o levantador; fique de frente para onde quer mandar | J |
-| Toque (levantamento) | **TOQUE** — olhe para a esquerda/direita/trás para escolher o atacante; no ar perto da rede vira largada | K |
-| Ataque / bloqueio | **ATAQUE** no ar: com passada = ataque na mira; parado perto da rede = bloqueio | L |
-| Saque | **SACAR**: 1º toque lança a bola, 2º bate (salte entre os dois para saque viagem) | L |
+| Olhar / mirar | Arraste na metade direita. A mira decide para onde vai a bola; um anel dourado no chão mostra onde ela vai cair | Mouse |
+| Saque | Escolha **BAIXO / CIMA / VIAGEM**, mire, **segure SACAR** (a barra enche) e **solte na faixa dourada**. O personagem lança e bate sozinho | L (segurar/soltar) |
+| Manchete | **MANCHETE** quando a bola estiver chegando: sai no melhor ponto e vai para o levantador (no 3º toque, para a mira) | J |
+| Levantamento | **TOQUE** quando a bola estiver chegando. Antes, escolha **FRENTE / COSTAS / 2ª BOLA** e a altura (**RÁPIDA / MÉDIA / ALTA**); sem escolher, vale para onde você olha | K |
+| Ataque | Corra para a rede, **segure ATAQUE** (carrega o pulo) e **solte** para saltar. No ar fica em câmera lenta: mire; a cortada sai sozinha no melhor ponto | L |
+| Bloqueio | Perto da rede, parado, com a bola do adversário: o botão vira **BLOQUEIO** (segure e solte) | L |
+| Saltar | **SALTAR** (segurar = mais alto) | Espaço |
 | Peixinho | **PEIXINHO** na direção do joystick | Shift |
 | Chamar a bola | **MINHA!** | C |
 
 O botão que pisca é a sugestão do momento (para aprender os comandos).
+
+### Novidades da v0.5 (controles e feedback)
+- **Saque:** escolha o tipo (POR BAIXO, POR CIMA, VIAGEM), mire com o olhar (arco pontilhado mostra o caminho) e segure SACAR para encher a barra de força; a faixa dourada é a força ideal.
+- **Ataque:** segure ATAQUE para carregar o pulo, solte para saltar; no ar entra câmera lenta para mirar, e a cortada sai sozinha no melhor momento.
+- **Pulo mais alto** (o tronco passa da rede) e a corrida de aproximação conta no salto.
+- **Levantamento:** botões FRENTE, COSTAS, 2ª BOLA (largada de segunda) e altura (RÁPIDA/MÉDIA/ALTA). Toque e manchete "armam" e saem no melhor momento — acabou o "ruim" toda hora.
+- **Bloqueio:** pule parado perto da rede quando a bola é do adversário.
+- **Feedback (inspirado no Just Volleyball):** placar novo, avisos grandes (ACE!, CORTADA!, BLOQUEIO!, FORA...), marca onde a bola caiu, rastro em bolas fortes, tremor de câmera, anel do tempo para o toque, balões "MINHA!" dos colegas.
+- Tela **Como jogar** e opção **Ajudas visuais** (liga/desliga anel e marcadores; ligada por padrão).
+- Testes automáticos de controle (`tools/playtest_humano.gd`) acharam e corrigiram vários travamentos de botão.
 
 ### Novidades da v0.4 (Etapa 3)
 - Bots com passada e pulo carregado no tempo certo, bloqueio duplo, cobertura e defesa que lê o corpo do atacante.
