@@ -1,0 +1,486 @@
+## Testes de CENA dos controles do jogador (rodados por tests/test_jogador_controles.gd num
+## processo separado do Godot, porque o executor de testes roda antes da árvore existir).
+## Monta a cena real do jogo e aperta os botões pelo mesmo caminho do dedo
+## (Jogo._ao_apertar/_ao_soltar), avançando os quadros à mão (determinístico).
+## Saída: uma linha "RESULTADO <teste> OK|FALHA" por teste e "FALHA_MSG <teste> <texto>".
+## Uso direto: godot --headless --path . -s res://tools/playtest/controles_cena.gd [-- nome_do_teste]
+extends SceneTree
+
+var falhas: PackedStringArray = []
+
+
+func _initialize() -> void:
+	_rodar.call_deferred()
+
+
+func _rodar() -> void:
+	var filtro := OS.get_cmdline_user_args()
+	for metodo in get_script().get_script_method_list():
+		var nome: String = metodo["name"]
+		if not nome.begins_with("test_") or (not filtro.is_empty() and not nome in filtro):
+			continue
+		falhas = []
+		call(nome)
+		print("RESULTADO %s %s" % [nome, "OK" if falhas.is_empty() else "FALHA"])
+		for f in falhas:
+			print("FALHA_MSG %s %s" % [nome, f])
+	quit()
+
+
+func verificar(condicao: bool, mensagem: String) -> void:
+	if not condicao:
+		falhas.append(mensagem)
+
+
+func verificar_igual(obtido: Variant, esperado: Variant, mensagem: String) -> void:
+	if obtido != esperado:
+		falhas.append("%s (obtido %s, esperado %s)" % [mensagem, obtido, esperado])
+
+
+func verificar_perto(obtido: float, esperado: float, tolerancia: float, mensagem: String) -> void:
+	if absf(obtido - esperado) > tolerancia:
+		falhas.append("%s (obtido %.4f, esperado %.4f ± %.4f)" % [mensagem, obtido, esperado, tolerancia])
+
+const DT := 1.0 / 120.0
+
+var cena: Node
+var modo: Modo4x4
+var jog: AtletaJogador
+var contatos: Array = []  # [atleta, acao, qualidade]
+
+
+func _montar(papel: int, bola_em_jogo := true) -> void:
+	Sessao.autojogo = false
+	Sessao.papel_jogador = papel
+	cena = load("res://scenes/jogo.tscn").instantiate()
+	root.add_child(cena)
+	modo = cena.modo
+	jog = cena.jogador
+	modo.contato.rng.seed = 12345
+	modo.contato_feito.connect(func(a, ac, q): contatos.append([a, ac, q]))
+	if bola_em_jogo:
+		modo.cerebros.clear()  # bots parados: só o jogador age
+		modo._pausa = 0.0
+		modo.contexto.fase = ContextoJogo.Fase.BOLA_EM_JOGO
+		modo.arbitro.rally_ativo = false  # sem árbitro: nenhuma bola vira ponto
+
+
+func _desmontar() -> void:
+	cena.free()
+	Engine.time_scale = 1.0
+
+
+## Um quadro do jogo (1/120 s): tela (_process) e física do modo, como no aparelho.
+func _passo(n := 1) -> void:
+	for i in n:
+		cena._ultimo_tick_us = Time.get_ticks_usec() - int(1e6 * DT)  # finge 1 quadro real
+		cena._process(DT)
+		jog._process(DT)
+		modo._physics_process(DT)
+
+
+func _apertar(id: StringName, segurar_passos := 0) -> void:
+	cena._ao_apertar(id)
+	if segurar_passos > 0:
+		_passo(segurar_passos)
+		cena._ao_soltar(id)
+
+
+## Passa quadros até o jogador voltar ao chão (máx. 2 s).
+func _ate_aterrissar() -> void:
+	for i in 240:
+		if jog.estado == Atleta.Estado.CHAO:
+			return
+		_passo()
+
+
+func _por(p: Vector3, yaw := 0.0) -> void:
+	jog.teleportar(p)
+	jog.definir_direcao(yaw, -6.0)
+	_passo()
+
+
+## Contexto: a bola é do meu time (já houve 'toques' toques do meu lado, o último de um bot).
+func _bola_nossa(toques: int) -> void:
+	var c := modo.contexto
+	c.ultimo_toque = c.atleta_com_papel(jog.lado, ContextoJogo.Papel.LIBERO if c.papel(jog) != ContextoJogo.Papel.LIBERO else ContextoJogo.Papel.PONTA_DIREITA)
+	c.tipo_ultimo_toque = Atleta.Acao.TOQUE
+	c.toques_lado = toques
+	c.lado_posse = jog.lado
+
+
+func _bola_deles(toques: int) -> void:
+	var c := modo.contexto
+	c.ultimo_toque = c.atleta_com_papel(-jog.lado, ContextoJogo.Papel.LEVANTADOR)
+	c.tipo_ultimo_toque = Atleta.Acao.TOQUE
+	c.toques_lado = toques
+	c.lado_posse = -jog.lado
+
+
+func _contatos_do_jogador(acao: Atleta.Acao) -> Array:
+	return contatos.filter(func(x): return x[0] == jog and x[1] == acao)
+
+
+# ------------------------------------------------------------------ Ataque
+
+## Relato do dono: "ataca uma vez e o botão buga". Segurar/soltar ATAQUE tem que
+## funcionar sempre, e nada pode ficar pendurado depois de aterrissar.
+func test_ataque_responde_varias_vezes_seguidas() -> void:
+	_montar(ContextoJogo.Papel.PONTA_ESQUERDA)
+	_por(Vector3(-3.0, 0, 4.0))
+	for vez in 4:
+		cena._ao_apertar(&"ataque")
+		_passo(30)
+		verificar_igual(jog.estado, Atleta.Estado.CARREGANDO, "vez %d: segurar ATAQUE carrega o salto" % vez)
+		cena._ao_soltar(&"ataque")
+		_passo(2)
+		verificar_igual(jog.estado, Atleta.Estado.AR, "vez %d: soltar ATAQUE salta" % vez)
+		verificar_igual(modo.acao_armada_jogador, Atleta.Acao.ATAQUE, "vez %d: no ar a cortada fica armada" % vez)
+		_ate_aterrissar()
+		_passo(2)
+		verificar_igual(modo.acao_armada_jogador, Atleta.Acao.NENHUMA, "vez %d: ao aterrissar a cortada desarma" % vez)
+		verificar(not jog.segurando_salto, "vez %d: salto não fica 'segurado'" % vez)
+		verificar(not cena._salto_de_ataque, "vez %d: salto de ataque limpo no chão" % vez)
+		_passo(10)
+	_desmontar()
+
+
+## A cortada armada sai sozinha quando a bola passa pela mão; a câmera lenta liga no ar
+## e desliga depois de aterrissar.
+func test_cortada_armada_bate_sozinha_e_camera_lenta_volta() -> void:
+	_montar(ContextoJogo.Papel.PONTA_ESQUERDA)
+	_bola_nossa(2)
+	_por(Vector3(-3.0, 0, 3.5))
+	_apertar(&"ataque", 30)
+	var lenta := false
+	var pos_bola := false
+	for i in 200:
+		_passo()
+		lenta = lenta or Engine.time_scale < 0.99
+		if not pos_bola and jog.estado == Atleta.Estado.AR and jog.velocidade.y <= 0.5:
+			# Bola caindo devagar bem na mão de quem bate.
+			modo.bola.lancar(jog.ponto_contato(Atleta.Acao.ATAQUE) + Vector3(0, 0.25, 0), Vector3(0, -1.0, 0))
+			pos_bola = true
+		if jog.estado == Atleta.Estado.CHAO:
+			break
+	verificar(lenta, "câmera lenta liga com a cortada armada no ar")
+	verificar_igual(_contatos_do_jogador(Atleta.Acao.ATAQUE).size(), 1, "a cortada armada bateu uma vez")
+	_passo(60)
+	verificar_perto(Engine.time_scale, 1.0, 0.001, "câmera lenta desliga depois de aterrissar")
+	_desmontar()
+
+
+## BUG: ponta que chega cedo e salta parado perto da rede para atacar o levantamento do
+## PRÓPRIO time recebe BLOQUEIO no lugar da cortada (jogo.gd _perto_rede_parado só olha
+## distância e passada). O bloqueio deveria depender de quem tem a bola.
+func test_ataque_parado_na_rede_com_bola_nossa_nao_vira_bloqueio() -> void:
+	_montar(ContextoJogo.Papel.PONTA_ESQUERDA)
+	_bola_nossa(2)
+	_por(Vector3(-3.5, 0, 1.0))
+	_apertar(&"ataque", 30)
+	_passo(2)
+	verificar(jog.acao != Atleta.Acao.BLOQUEIO, "salto de ataque com a bola do meu time não vira bloqueio")
+	verificar_igual(modo.acao_armada_jogador, Atleta.Acao.ATAQUE, "a cortada fica armada")
+	_desmontar()
+
+
+## BUG: carregar o salto freia o atleta para 35% da velocidade, então quem segura ATAQUE
+## correndo nunca tem "passada" (salto_com_passada exige > 35% da vel. máxima).
+func test_segurar_ataque_correndo_mantem_a_passada() -> void:
+	_montar(ContextoJogo.Papel.PONTA_ESQUERDA)
+	_bola_nossa(2)
+	_por(Vector3(-3.5, 0, 5.0))
+	jog.entrada_mover = Vector2(0, -1)
+	cena.controles.vetor_mover = Vector2(0, -1)
+	for i in 60:  # corre 0,5 s
+		cena.controles.vetor_mover = Vector2(0, -1)
+		_passo()
+	cena._ao_apertar(&"ataque")
+	for i in 25:  # segura ~0,2 s correndo (passada curta de quem joga no celular)
+		cena.controles.vetor_mover = Vector2(0, -1)
+		_passo()
+	cena._ao_soltar(&"ataque")
+	_passo(2)
+	verificar(jog.salto_com_passada, "segurar ATAQUE 0,2 s correndo ainda conta como salto com passada")
+	_desmontar()
+
+
+# ------------------------------------------------------------------ Bloqueio
+
+func test_bloqueio_perto_da_rede_contra_ataque_adversario() -> void:
+	_montar(ContextoJogo.Papel.LEVANTADOR)
+	_bola_deles(2)
+	_por(Vector3(0.0, 0, 0.6))
+	_passo(5)
+	verificar_igual(cena.controles._botoes[&"ataque"]["rotulo"], "BLOQUEIO", "botão mostra BLOQUEIO parado na rede")
+	_apertar(&"ataque", 20)
+	_passo(2)
+	verificar_igual(jog.acao, Atleta.Acao.BLOQUEIO, "saltar parado na rede bloqueia")
+	verificar(modo.acao_armada_jogador != Atleta.Acao.ATAQUE, "bloqueio não liga a câmera lenta da cortada")
+	# Bola atacada vindo do outro lado direto nas mãos do bloqueio.
+	var mao := jog.ponto_contato(Atleta.Acao.BLOQUEIO)
+	modo.bola.lancar(mao + Vector3(0, 0.1, -0.6), Vector3(0, -1.0, 8.0))
+	for i in 30:
+		_passo()
+	verificar_igual(_contatos_do_jogador(Atleta.Acao.BLOQUEIO).size(), 1, "o bloqueio tocou a bola")
+	_ate_aterrissar()
+	verificar(jog.posicao_fisica().z > modo.regras.raio_corpo_rede_m, "bloqueio parado não encosta na rede")
+	_desmontar()
+
+
+# ------------------------------------------------------------------ Peixinho e botões fora de hora
+
+## BUG: ATAQUE apertado durante o peixinho arma a cortada (câmera lenta com o jogador
+## caído até levantar) ou, perto da rede, troca o PEIXINHO por BLOQUEIO no meio do mergulho.
+func test_ataque_durante_peixinho_nao_arma_cortada() -> void:
+	_montar(ContextoJogo.Papel.LIBERO)
+	_por(Vector3(0, 0, 5.0))
+	_apertar(&"peixinho")
+	_passo(6)
+	verificar_igual(jog.estado, Atleta.Estado.PEIXINHO, "mergulhou")
+	_apertar(&"ataque", 3)
+	verificar(modo.acao_armada_jogador != Atleta.Acao.ATAQUE, "ATAQUE no mergulho não arma cortada")
+	verificar_igual(jog.acao, Atleta.Acao.PEIXINHO, "o mergulho continua sendo peixinho")
+	_desmontar()
+
+
+## BUG: segurando ATAQUE (carregando) + PEIXINHO: ao cair, _ao_aterrissar zera _salto_de_ataque
+## e soltar ATAQUE não solta mais o salto -> segurando_salto preso; SALTAR/ATAQUE param de responder.
+func test_soltar_ataque_depois_do_peixinho_nao_trava_o_salto() -> void:
+	_montar(ContextoJogo.Papel.LIBERO)
+	_por(Vector3(0, 0, 5.0))
+	cena._ao_apertar(&"ataque")
+	_passo(10)
+	_apertar(&"peixinho")
+	for i in 240:
+		_passo()
+		if jog.estado == Atleta.Estado.CHAO:
+			break
+	cena._ao_soltar(&"ataque")
+	_passo(2)
+	verificar(not jog.segurando_salto, "soltar ATAQUE solta o salto")
+	_apertar(&"ataque")
+	_passo(5)
+	verificar_igual(jog.estado, Atleta.Estado.CARREGANDO, "ATAQUE volta a responder depois do peixinho")
+	cena._ao_soltar(&"ataque")
+	_desmontar()
+
+
+## BUG: se o rally acaba com o jogador no ar/carregando o salto de ataque, o reposicionamento
+## (teleporte) não emite 'aterrissou' e _salto_de_ataque fica true: o próximo SALTAR vira
+## cortada armada (câmera lenta) sem ninguém apertar ATAQUE.
+func test_reposicionar_entre_rallies_limpa_salto_de_ataque() -> void:
+	_montar(ContextoJogo.Papel.PONTA_ESQUERDA)
+	_por(Vector3(-3.0, 0, 4.0))
+	cena._ao_apertar(&"ataque")
+	_passo(10)
+	modo._posicionar_todos()  # fim do rally: todos vão para a posição de saque/recepção
+	cena._ao_soltar(&"ataque")
+	_passo(5)
+	_apertar(&"saltar", 20)
+	_passo(2)
+	verificar(modo.acao_armada_jogador != Atleta.Acao.ATAQUE, "SALTAR no rally seguinte não arma a cortada")
+	_desmontar()
+
+
+## Apertar tudo em qualquer momento (ponto, preparação, mergulho) não pode deixar o
+## jogador travado: depois, ATAQUE e SALTAR funcionam e a câmera lenta está desligada.
+func test_apertar_tudo_fora_de_hora_nao_trava() -> void:
+	_montar(ContextoJogo.Papel.LEVANTADOR, false)
+	modo.cerebros.clear()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var ids := [&"ataque", &"saltar", &"manchete", &"toque", &"peixinho", &"chamar",
+		&"lev_frente", &"lev_costas", &"lev_passar", &"lev_altura"]
+	var fases := [ContextoJogo.Fase.PONTO, ContextoJogo.Fase.PREPARANDO_SAQUE, ContextoJogo.Fase.BOLA_EM_JOGO]
+	var segurados := {}
+	for i in 240:
+		if i % 40 == 0:
+			modo.contexto.fase = fases[(i / 40) % fases.size()]
+		var id: StringName = ids[rng.randi() % ids.size()]
+		if segurados.has(id):
+			cena._ao_soltar(id)
+			segurados.erase(id)
+		else:
+			cena._ao_apertar(id)
+			segurados[id] = true
+		_passo(rng.randi_range(1, 8))
+	for id in segurados:
+		cena._ao_soltar(id)
+	modo.contexto.fase = ContextoJogo.Fase.BOLA_EM_JOGO
+	modo.arbitro.rally_ativo = false
+	for i in 300:  # levanta do chão, aterrissa etc.
+		_passo()
+	_por(Vector3(-2.0, 0, 4.0))
+	verificar(not jog.segurando_salto, "nenhum salto 'segurado' sem dedo")
+	_apertar(&"ataque")
+	_passo(5)
+	verificar_igual(jog.estado, Atleta.Estado.CARREGANDO, "ATAQUE responde depois da bagunça")
+	cena._ao_soltar(&"ataque")
+	_ate_aterrissar()
+	_passo(60)
+	verificar_igual(modo.acao_armada_jogador, Atleta.Acao.NENHUMA, "nada armado no chão")
+	verificar_perto(Engine.time_scale, 1.0, 0.001, "sem câmera lenta no chão")
+	_desmontar()
+
+
+# ------------------------------------------------------------------ Manchete e toque armados
+
+func test_manchete_armada_dispara_e_manda_para_o_levantador() -> void:
+	_montar(ContextoJogo.Papel.LIBERO)
+	_bola_deles(0)
+	modo.contexto.ultimo_toque = null
+	_por(Vector3(1.0, 0, 5.0), yaw_para(modo.zona_levantador(1) - Vector3(1.0, 0, 5.0)))
+	var pc := jog.ponto_contato(Atleta.Acao.MANCHETE)
+	modo.bola.lancar(pc + Vector3(0, 1.0, 0), Vector3.ZERO)
+	_apertar(&"manchete", 2)  # ~0,45 s antes da bola chegar
+	for i in 90:
+		_passo()
+	var m := _contatos_do_jogador(Atleta.Acao.MANCHETE)
+	verificar_igual(m.size(), 1, "manchete armada saiu sozinha")
+	if m.size() == 1:
+		verificar(m[0][2] > 0.6, "contato bom com a bola no melhor ponto (q=%.2f)" % m[0][2])
+		var z := modo.zona_levantador(1)
+		var d := Vector2(modo.contexto.previsao_ponto.x - z.x, modo.contexto.previsao_ponto.z - z.z).length()
+		verificar(d < 1.5, "recepção chega na zona do levantador (%.2f m)" % d)
+	_desmontar()
+
+
+## Apertar cedo demais não pode deixar nada armado para sempre (a janela expira).
+func test_manchete_cedo_demais_expira() -> void:
+	_montar(ContextoJogo.Papel.LIBERO)
+	_por(Vector3(0, 0, 5.0))
+	_apertar(&"manchete", 2)
+	verificar_igual(modo.acao_armada_jogador, Atleta.Acao.MANCHETE, "armou")
+	_passo(int(jog.controles.janela_armada_s / DT) + 5)
+	verificar_igual(modo.acao_armada_jogador, Atleta.Acao.NENHUMA, "janela expirou sem bola")
+	verificar_igual(jog.acao, Atleta.Acao.NENHUMA, "nenhuma ação aberta à toa")
+	_desmontar()
+
+
+static func yaw_para(d: Vector3) -> float:
+	return rad_to_deg(atan2(-d.x, -d.z))
+
+
+## Levantador na zona com a bola caindo na mão do toque; escolhe pelos botões.
+func _levantar(opcao_id: StringName, altura: int) -> Dictionary:
+	_bola_nossa(1)
+	contatos.clear()
+	var zona := modo.zona_levantador(1)
+	_por(zona, yaw_para(Vector3(-1, 0, 0)))
+	_passo(2)
+	modo.escolha_levantamento = -1
+	if opcao_id != &"":
+		_apertar(opcao_id, 1)
+	while modo.altura_levantamento != altura:
+		_apertar(&"lev_altura", 1)
+	var pc := jog.ponto_contato(Atleta.Acao.TOQUE)
+	modo.bola.lancar(pc + Vector3(0, 0.8, 0), Vector3.ZERO)
+	_apertar(&"toque", 2)
+	var apice := 0.0
+	var depois := false
+	for i in 150:
+		_passo()
+		if not _contatos_do_jogador(Atleta.Acao.TOQUE).is_empty():
+			depois = true
+		if depois:
+			apice = maxf(apice, modo.bola.fisica.posicao.y)
+	var t := _contatos_do_jogador(Atleta.Acao.TOQUE)
+	return {"tocou": t.size() == 1, "q": t[0][2] if t.size() == 1 else -1.0,
+		"queda": modo.contexto.previsao_ponto, "apice": apice}
+
+
+func test_levantamento_vai_para_a_opcao_e_altura_escolhidas() -> void:
+	_montar(ContextoJogo.Papel.LEVANTADOR)
+	# De frente para a rede (padrão), FRENTE = ponta esquerda e COSTAS = ponta direita.
+	var botoes := {&"lev_frente": Modo4x4.LEV_ESQUERDA, &"lev_costas": Modo4x4.LEV_DIREITA}
+	var apices: Array[float] = jog.controles.apices_levantamento
+	for id in botoes:
+		for altura in 3:
+			var r := _levantar(id, altura)
+			var nome := "%s/%d" % [id, altura]
+			verificar(r["tocou"], nome + ": o toque armado saiu")
+			if not r["tocou"]:
+				continue
+			var alvo: Vector3 = modo.opcoes_levantamento()[botoes[id]]
+			var q: Vector3 = r["queda"]
+			var erro := Vector2(q.x - alvo.x, q.z - alvo.z).length()
+			verificar(erro < 1.0, "%s: bola cai perto da opção (erro %.2f m, q=%.2f)" % [nome, erro, r["q"]])
+			verificar_perto(r["apice"], apices[altura], 0.2, nome + ": altura do levantamento")
+	_desmontar()
+
+
+func test_segunda_bola_passa_para_o_outro_lado() -> void:
+	_montar(ContextoJogo.Papel.LEVANTADOR)
+	_bola_nossa(1)
+	var zona := modo.zona_levantador(1)
+	_por(zona)
+	jog.definir_direcao(0.0, -25.0)  # olhando para a quadra adversária
+	_passo(3)
+	var r := _levantar(&"lev_passar", 1)
+	verificar(r["tocou"], "o toque saiu")
+	verificar(r["queda"].z < 0.0, "2ª bola cai do outro lado (z=%.2f)" % r["queda"].z)
+	_desmontar()
+
+
+## BUG: a escolha do levantamento (inclusive "2ª BOLA") só é zerada quando o JOGADOR toca;
+## se um bot levantar no lugar dele, ela vale até o próximo toque do jogador, em outro rally
+## (um toque de recepção pode ir para o outro lado).
+func test_escolha_do_levantamento_nao_sobra_para_o_rally_seguinte() -> void:
+	_montar(ContextoJogo.Papel.LEVANTADOR)
+	_bola_nossa(1)
+	_passo(2)
+	_apertar(&"lev_passar", 1)
+	verificar_igual(modo.escolha_levantamento, Modo4x4.LEV_PASSAR, "escolheu 2ª bola")
+	modo._preparar_saque()  # rally acabou sem o jogador tocar
+	verificar_igual(modo.escolha_levantamento, -1, "escolha zerada no rally seguinte")
+	_desmontar()
+
+
+## BUG: o levantador que fez a recepção ainda vê os botões de levantamento e o TOQUE
+## pulsando: levantar a própria bola = dois toques.
+func test_nao_sugere_levantar_a_propria_recepcao() -> void:
+	_montar(ContextoJogo.Papel.LEVANTADOR)
+	var c := modo.contexto
+	c.ultimo_toque = jog
+	c.tipo_ultimo_toque = Atleta.Acao.MANCHETE
+	c.toques_lado = 1
+	c.lado_posse = jog.lado
+	_passo(2)
+	verificar(not cena._hora_de_levantar(), "sem botões de levantamento depois do próprio 1º toque")
+	_desmontar()
+
+
+# ------------------------------------------------------------------ Saque (só confere que ainda funciona)
+
+func test_saque_do_jogador_passa_a_rede() -> void:
+	# O 1º saque é do papel ordem_saque[0] do time que começa sacando.
+	var f: Formacao4x4 = load("res://data/formacao_4x4.tres")
+	_montar(f.papel_sacador(0), false)
+	if modo.contexto.sacador != jog:
+		verificar(true, "")
+		_desmontar()
+		return
+	modo.cerebros.clear()
+	for i in 240:
+		_passo()
+		if modo.contexto.fase == ContextoJogo.Fase.SAQUE:
+			break
+	verificar_igual(modo.contexto.fase, ContextoJogo.Fase.SAQUE, "chegou a hora do saque")
+	# Mira no fundo da quadra adversária (olhando um pouco para baixo, como no celular).
+	var o := jog.olhos.global_position
+	var alvo := Vector3(0, 0, -6.0)
+	jog.definir_direcao(0.0, rad_to_deg(atan2(-o.y, o.z - alvo.z)))
+	_passo(2)
+	modo.jogador_sacar()
+	modo.jogador_sacar()
+	var passou := false
+	for i in 400:
+		_passo()
+		if modo.bola.fisica.posicao.z < 0.0:
+			passou = true
+			break
+	verificar_igual(_contatos_do_jogador(Atleta.Acao.SAQUE_BATER).size(), 1, "o saque bateu")
+	verificar(passou, "o saque passou a rede (tipo %d, bola em %s, mira %s)" % [modo.tipo_saque_jogador,
+		modo.bola.fisica.posicao, jog.ponto_mirado(modo.quadra)])
+	_desmontar()
