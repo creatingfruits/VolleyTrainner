@@ -114,3 +114,101 @@ func test_flash_e_tremor() -> void:
 	t.avancar(2.0)
 	verificar_perto(t.trauma, 0.0, 0.0001, "trauma cai até zero")
 	verificar_igual(t.rotacao(DT), Vector3.ZERO, "tremor para")
+
+
+func test_onda_impacto_e_texto_jogada() -> void:
+	var o := OndaImpacto.new()
+	o.disparar(PONTO, DesenhoChao.COR_OURO, OndaImpacto.Estilo.RAIOS, 2.0, 0.3)
+	verificar(o.visible, "onda aparece")
+	o.avancar(0.15)
+	verificar(o.visible, "onda no meio")
+	o.avancar(0.2)
+	verificar(not o.visible, "onda some")
+	o.disparar(PONTO, DesenhoChao.COR_CORAL, OndaImpacto.Estilo.ANEL, 1.0, 0.0)  # duração 0 não quebra
+	o.avancar(0.1)
+	verificar(not o.visible, "onda com duração 0 some")
+	o.free()
+	var t := TextoJogada.new()
+	t.mostrar("FINTA!", PONTO, DesenhoChao.COR_OURO)
+	verificar(t.visible, "texto aparece")
+	verificar_igual(t.texto(), "FINTA!", "texto certo")
+	t.avancar(t.duracao + 0.01)
+	verificar(not t.visible, "texto some")
+	t.free()
+
+
+func test_flash_tela_e_particulas() -> void:
+	var f := FlashTela.new()
+	f.disparar(FlashTela.ALFA_PONTO)
+	verificar(f.visible, "flash de tela aparece")
+	verificar_igual(f.mouse_filter, Control.MOUSE_FILTER_IGNORE, "flash não pega toque")
+	f.avancar(f.duracao + 0.01)
+	verificar(not f.visible, "flash de tela some")
+	f.free()
+	var c := ExplosaoParticulas.new(ExplosaoParticulas.Tipo.CONFETE)
+	verificar_igual(c.amount, ExplosaoParticulas.CONFETE_QTD, "confete com poucas partículas")
+	verificar(c.amount <= 64, "confete barato para celular")
+	verificar_igual(c.layers, DesenhoChao.camada_nitida(), "confete na camada nítida")
+	c.definir_cores([DesenhoChao.COR_OURO, DesenhoChao.COR_CORAL] as Array[Color])
+	c.disparar(PONTO)
+	verificar(c.ativo(), "confete dispara")
+	c.free()
+
+
+func test_efeitos_jogada_por_tipo() -> void:
+	var e := EfeitosJogada.new()
+	e.flash_tela = FlashTela.new()
+	var tremor := TremorCamera.new()
+	e.tremor = tremor
+	e.jogada(&"finta", PONTO, 0.3, 1.0, true, true)
+	verificar(e.textos_ativos().has("FINTA!"), "finta mostra FINTA!")
+	verificar(e.ondas_ativas() >= 1, "finta abre ondinha")
+	e.jogada(&"cortada_forte", PONTO, 1.0, 1.0, false, false)
+	verificar(e.ondas_ativas() >= 3, "cortada forte: raios + choque (mesmo sem ajudas)")
+	e.jogada(&"bloqueio_quebrado", PONTO, 1.0, 1.0, true, false)
+	verificar(e.textos_ativos().has("BLOQUEIO QUEBRADO!"), "quebra mostra texto")
+	verificar(e.flash_tela.visible, "quebra dá clarão de tela")
+	verificar(tremor.trauma > 0.0, "quebra treme a câmera")
+	e.jogada(&"segunda", PONTO, 1.0, 1.0, true, false)
+	verificar(e.textos_ativos().has("2ª BOLA!"), "segunda mostra 2ª BOLA!")
+	e.esconder_tudo()
+	verificar_igual(e.ondas_ativas(), 0, "esconder_tudo limpa ondas")
+	# Ajudas visuais desligadas: sem anel de recepção nem rastro de levantamento.
+	e.jogada(&"recepcao", PONTO, 1.0, 1.0, true, false)
+	verificar_igual(e.ondas_ativas(), 0, "recepção perfeita sem ajudas não desenha anel")
+	e.jogada(&"levantamento", PONTO, 1.0, 1.0, true, false)
+	verificar(not e.trilha_ativa(), "levantamento sem ajudas não deixa trilha")
+	e.jogada(&"recepcao", PONTO, 1.0, 0.95, true, true)
+	verificar(e.ondas_ativas() >= 1, "recepção perfeita com ajudas: anel dourado")
+	verificar(e.textos_ativos().has("PERFEITA!"), "recepção perfeita mostra texto")
+	e.jogada(&"recepcao", PONTO, 1.0, 0.3, true, true)
+	verificar_igual(e.textos_ativos().size(), 1, "recepção ruim não ganha texto novo")
+	e.jogada(&"levantamento", PONTO, 1.0, 1.0, true, true)
+	verificar(e.trilha_ativa(), "levantamento com ajudas: trilha dourada")
+	# Muitas jogadas seguidas reaproveitam o banco (não crescem).
+	var filhos := e.get_child_count()
+	for i in 40:
+		e.jogada(&"cortada_forte", PONTO, 0.5, 1.0, true, true)
+		e.jogada(&"finta", PONTO, 0.5, 1.0, true, true)
+	verificar_igual(e.get_child_count(), filhos, "bancos de efeito não crescem")
+	e.ponto(Vector3(0, 0, 4.5), true)
+	verificar(e.flash_tela.visible, "ponto nosso dá clarão")
+	e.ponto(Vector3(0, 0, -4.5), false)
+	e.flash_tela.free()
+	e.free()
+
+
+func test_sons_das_jogadas_existem_e_tocam() -> void:
+	var s := SomJogo.new()
+	for ev in [SomJogo.FINTA, SomJogo.ATAQUE_FORTE, SomJogo.ATAQUE_FRACO, SomJogo.BLOQUEIO_PAREDAO,
+			SomJogo.BLOQUEIO_TOQUE, SomJogo.BLOQUEIO_QUEBRADO, SomJogo.LEVANTAMENTO, SomJogo.SEGUNDA,
+			SomJogo.RECEPCAO_BOA, SomJogo.RECEPCAO_RUIM, SomJogo.TORCIDA_PONTO_NOSSO,
+			SomJogo.TORCIDA_PONTO_DELES, SomJogo.TORCIDA_SWELL]:
+		verificar(s.quantidade_variacoes(ev) >= 1, "som %s carregado" % ev)
+	# Fora da árvore não toca, mas não pode quebrar para nenhum tipo.
+	for tipo in [&"finta", &"cortada_forte", &"cortada_fraca", &"bloqueio_ponto", &"bloqueio_toque",
+			&"bloqueio_quebrado", &"levantamento", &"segunda", &"recepcao", &"saque"]:
+		s.tocar_jogada(tipo, PONTO, 0.7, 0.9)
+	s.tocar_torcida_ponto(true)
+	s.tocar_torcida_ponto(false)
+	s.free()

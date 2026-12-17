@@ -10,3 +10,5 @@ Todos os arquivos `.wav` desta pasta são **gerados por síntese** pelo script `
 - Formato: WAV 16 bits mono, 44,1 kHz (voz, queda do peixinho e ponto perdido em 22,05 kHz;
   ambiente em 16 kHz, com laço marcado no próprio arquivo).
 - A voz "MINHA!" é síntese por formantes (sem gravação de pessoa real).
+
+- Jogadas especiais (finta, ataque_forte/fraco, bloqueio_paredao/toque/quebrado, levantamento, segunda, recepcao_boa/ruim, torcida_*) tocam por cima do som base; ligadas por `FeedbackJogo` ao sinal `Modo4x4.jogada_especial`.

@@ -382,9 +382,161 @@ def ponto_perdido(r):
     return normalizar(bordas(x, 0.002, 0.05), 0.4)
 
 
+# ------------------------------------------------------- jogadas especiais
+def finta(r):
+    # Finta: tapinha macio de ponta de dedos por cima do bloqueio (pouco grave, sem estalo forte).
+    t = tempo(0.16)
+    n = len(t)
+    tap = filtro(ruido(n, r), "bandpass", [500, 2200]) * env_exp(t, 0.010, 0.0008)
+    corpo = seno_varredura(t, r.uniform(300, 340), 220, 0.01) * env_exp(t, 0.035, 0.002)
+    x = 0.7 * tap + 0.6 * corpo
+    return normalizar(filtro(x, "lowpass", 2600), 0.42)
+
+
+def ataque_forte(r):
+    # Cortada forte: o 'ataque' com mais corpo grave, crack longo e um 'estouro' de ar da bola.
+    x = impacto_mao(r, 0.4, r.uniform(150, 180), 4200, 0.006, 0.075, 1.1, 1.3)
+    t = tempo(0.4)
+    crack = filtro(ruido(len(t), r), "highpass", 2500) * env_exp(t, 0.003, 0.0002)
+    sub = seno_varredura(t, 120, 55, 0.03) * env_exp(t, 0.09, 0.002)
+    return normalizar(x + 0.6 * crack + 0.6 * sub, 1.0)
+
+
+def ataque_fraco(r):
+    # Cortada leve/média: tapa mais seco e curto, sem agudo estourado.
+    x = impacto_mao(r, 0.22, r.uniform(190, 230), 2000, 0.005, 0.035, 0.7, 0.9)
+    return normalizar(filtro(x, "lowpass", 3800), 0.55)
+
+
+def bloqueio_paredao(r):
+    # Bloqueio fechado (paredão): baque seco e grave + tapa duplo das mãos na bola.
+    t = tempo(0.45)
+    n = len(t)
+    baque = seno_varredura(t, r.uniform(105, 125), 48, 0.025) * env_exp(t, 0.12, 0.002)
+    soco = filtro(ruido(n, r), "lowpass", 600) * env_exp(t, 0.035, 0.0008)
+    mao = impacto_mao(r, 0.45, r.uniform(170, 195), 2600, 0.004, 0.04, 0.9, 0.5)
+    mao2 = atraso(impacto_mao(r, 0.45, r.uniform(160, 185), 2300, 0.004, 0.04, 0.8, 0.4), r.uniform(0.006, 0.014))
+    return normalizar(1.1 * baque + 0.8 * soco + mao + 0.7 * mao2, 0.95)
+
+
+def bloqueio_toque(r):
+    # Bola tocou no bloqueio: 'ploc' curto e oco.
+    t = tempo(0.12)
+    n = len(t)
+    ploc = seno_varredura(t, r.uniform(620, 700), 380, 0.015) * env_exp(t, 0.025, 0.0008)
+    clique = filtro(ruido(n, r), "bandpass", [1200, 4500]) * env_exp(t, 0.003, 0.0003)
+    return normalizar(ploc + 0.5 * clique, 0.5)
+
+
+def bloqueio_quebrado(r):
+    # Ataque que atravessa o bloqueio: impacto forte + estalo agudo + 'estilhaços' tilintando.
+    t = tempo(0.55)
+    n = len(t)
+    base = impacto_mao(r, 0.55, r.uniform(150, 175), 3600, 0.005, 0.06, 1.0, 1.1)
+    estalo = filtro(ruido(n, r), "highpass", 3500) * env_exp(t, 0.006, 0.0002)
+    cacos = np.zeros(n)
+    for _ in range(7):
+        ti = r.uniform(0.03, 0.22)
+        f = r.uniform(2800, 6500)
+        tt = np.maximum(t - ti, 0)
+        cacos += (t >= ti) * np.sin(2 * np.pi * f * tt) * np.exp(-tt / r.uniform(0.012, 0.03)) * r.uniform(0.15, 0.35)
+    return normalizar(base + 0.7 * estalo + 0.6 * cacos, 0.98)
+
+
+def levantamento(r):
+    # Levantamento: ponta dos dedos, 'tic' leve e brilhante com um fiozinho de ressonância.
+    t = tempo(0.14)
+    n = len(t)
+    tic = filtro(ruido(n, r), "bandpass", [1500, 5000]) * env_exp(t, 0.005, 0.0004)
+    anel = modos(t, r, [(1900, 0.02, 0.35), (2850, 0.012, 0.2)])
+    return normalizar(0.8 * tic + anel, 0.34)
+
+
+def segunda(r):
+    # Segunda bola (levantador manda para o outro lado): toque + 'sopro' rápido subindo.
+    t = tempo(0.3)
+    n = len(t)
+    tap = filtro(ruido(n, r), "bandpass", [900, 3500]) * env_exp(t, 0.008, 0.0006)
+    sopro = filtro(ruido(n, r), "bandpass", [1800, 6000]) * np.sin(np.pi * np.clip(t / 0.22, 0, 1)) ** 2
+    x = tap + 0.35 * sopro + 0.4 * seno_varredura(t, 360, 260, 0.01) * env_exp(t, 0.03, 0.001)
+    return normalizar(x, 0.5)
+
+
+def recepcao_boa(r):
+    # Recepção perfeita: 'pop' limpo e redondo com um brilho de sino.
+    t = tempo(0.3)
+    pop = seno_varredura(t, 520, r.uniform(300, 340), 0.01) * env_exp(t, 0.05, 0.001)
+    sino = nota(t, r.uniform(1040, 1090), 0.09, ((2, 0.2),)) * 0.35
+    clique = filtro(ruido(len(t), r), "bandpass", [1000, 3500]) * env_exp(t, 0.004, 0.0004)
+    return normalizar(pop + sino + 0.4 * clique, 0.5)
+
+
+def recepcao_ruim(r):
+    # Recepção ruim: baque abafado + arrasto desafinado descendo.
+    t = tempo(0.4)
+    n = len(t)
+    baque = seno_varredura(t, 150, 80, 0.02) * env_exp(t, 0.07, 0.002)
+    arrasto = filtro(ruido(n, r), "bandpass", [250, 1200]) * env_exp(t, 0.06, 0.01)
+    queda = seno_varredura(t, 330, 170, 0.12) * env_exp(t, 0.12, 0.01) * 0.3
+    return normalizar(filtro(baque + 0.5 * arrasto + queda, "lowpass", 1800), 0.45)
+
+
+def _palmas(r, dur, densidade_max, brilho, pico_em):
+    """Palmas sintetizadas: estalos de ruído em instantes aleatórios, densidade em sino."""
+    n = int(dur * TAXA)
+    x = np.zeros(n)
+    t = np.arange(n) / TAXA
+    qtd = int(dur * densidade_max)
+    for _ in range(qtd):
+        # Instante sorteado com mais chance perto de `pico_em` (fração da duração).
+        ti = float(np.clip(r.normal(pico_em, 0.22), 0.0, 0.97)) * dur
+        i0 = int(ti * TAXA)
+        m = min(int(0.03 * TAXA), n - i0)
+        if m <= 8:
+            continue
+        tt = np.arange(m) / TAXA
+        c = ruido(m, r) * np.exp(-tt / r.uniform(0.004, 0.009))
+        x[i0:i0 + m] += c * r.uniform(0.3, 1.0)
+    x = filtro(x, "bandpass", [brilho * 0.4, brilho * 1.8])
+    return x, t
+
+
+def torcida_ponto_nosso(r):
+    # Ponto nosso: palmas crescendo + 'ahh' de multidão (ruído formantado) subindo e caindo.
+    dur = 1.5
+    palmas, t = _palmas(r, dur, 90, 2600, 0.38)
+    mult = filtro(ruido(len(t), r), "bandpass", [350, 1400])
+    mult = ressonador(mult, 700, 350) * 3
+    swell = np.sin(np.pi * np.clip(t / dur, 0, 1)) ** 1.6
+    x = 0.9 * palmas + 0.35 * mult * swell
+    return normalizar(bordas(x, 0.01, 0.2), 0.55)
+
+
+def torcida_ponto_deles(r):
+    # Ponto deles: palmas esparsas e um 'ahhh' descendo (lamento leve), mais abafado.
+    dur = 1.1
+    palmas, t = _palmas(r, dur, 40, 1800, 0.3)
+    mult = filtro(ruido(len(t), r), "bandpass", [250, 900])
+    mult = ressonador(mult, 520 - 160 * (t / dur).mean(), 300) * 3
+    swell = np.sin(np.pi * np.clip(t / dur, 0, 1)) ** 1.3
+    x = 0.5 * filtro(palmas, "lowpass", 2200) + 0.4 * mult * swell
+    return normalizar(bordas(x, 0.01, 0.2), 0.4)
+
+
+def torcida_swell(r):
+    # 'Oooh' curto da torcida (bloqueio/bola salva): inchaço de ruído médio.
+    dur = 0.8
+    t = tempo(dur)
+    mult = ressonador(filtro(ruido(len(t), r), "bandpass", [300, 1600]), r.uniform(650, 800), 400) * 3
+    swell = np.sin(np.pi * np.clip(t / dur, 0, 1)) ** 1.4
+    palmas, _ = _palmas(r, dur, 30, 2400, 0.5)
+    return normalizar(bordas(mult * swell + 0.4 * palmas, 0.01, 0.15), 0.4)
+
+
 # ------------------------------------------------------------------ catálogo
 # Eventos gravados em 22,05 kHz (conteúdo quase todo abaixo de 5 kHz).
-MEIA_TAXA = {"chamada_minha_m", "chamada_minha_f", "peixinho_queda", "ponto_perdido"}
+MEIA_TAXA = {"chamada_minha_m", "chamada_minha_f", "peixinho_queda", "ponto_perdido",
+             "torcida_ponto_nosso", "torcida_ponto_deles", "torcida_swell", "recepcao_ruim"}
 
 # evento -> (função, quantidade de variações)
 CATALOGO = {
@@ -408,6 +560,20 @@ CATALOGO = {
     "ponto": (ponto, 2),
     "ponto_perdido": (ponto_perdido, 2),
     "ambiente": (ambiente, 1),
+    # Jogadas especiais (camadas extras por cima do som base do contato).
+    "finta": (finta, 3),
+    "ataque_forte": (ataque_forte, 3),
+    "ataque_fraco": (ataque_fraco, 3),
+    "bloqueio_paredao": (bloqueio_paredao, 3),
+    "bloqueio_toque": (bloqueio_toque, 3),
+    "bloqueio_quebrado": (bloqueio_quebrado, 2),
+    "levantamento": (levantamento, 3),
+    "segunda": (segunda, 2),
+    "recepcao_boa": (recepcao_boa, 2),
+    "recepcao_ruim": (recepcao_ruim, 2),
+    "torcida_ponto_nosso": (torcida_ponto_nosso, 2),
+    "torcida_ponto_deles": (torcida_ponto_deles, 2),
+    "torcida_swell": (torcida_swell, 2),
 }
 
 

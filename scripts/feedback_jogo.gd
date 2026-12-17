@@ -19,6 +19,8 @@ const TEMPO_PREVISAO_MAX := 3.0
 const MARGEM_LINHA := 0.1
 ## Siglas dos papéis (ordem de ContextoJogo.Papel).
 const SIGLAS := ["LEV", "PE", "PD", "LÍB"]
+## Centro da quadra de quem marcou, como fração da meia quadra (0,5 = meio do lado).
+const CENTRO_LADO := 0.5
 
 var modo: Modo4x4
 var jogador: AtletaJogador
@@ -28,6 +30,8 @@ var pipeline: PipelinePixel
 
 var placar_hud: PlacarHud
 var popup: PopupPonto
+var efeitos: EfeitosJogada
+var flash_tela: FlashTela
 var _marca: MarcaQueda
 var _rastro: RastroBola
 var _ponto_bola := Node3D.new()
@@ -40,6 +44,7 @@ var _sim: FisicaBola
 var _t_previsao := 0.0
 var _anel_total := 0.0
 var _chamada_anterior: Atleta
+var _ajudas := true
 
 
 func configurar(m: Modo4x4, j: AtletaJogador, b: Bola, q: ConfigQuadra, p: PipelinePixel,
@@ -51,6 +56,8 @@ func configurar(m: Modo4x4, j: AtletaJogador, b: Bola, q: ConfigQuadra, p: Pipel
 	pipeline = p
 	placar_hud = PlacarHud.new()
 	camada.add_child(placar_hud)
+	flash_tela = FlashTela.new()
+	camada.add_child(flash_tela)
 	popup = PopupPonto.new()
 	camada.add_child(popup)
 	_marca = MarcaQueda.new()
@@ -65,6 +72,11 @@ func configurar(m: Modo4x4, j: AtletaJogador, b: Bola, q: ConfigQuadra, p: Pipel
 	mundo.add_child(_anel_tempo)
 	_previsao = MarcaPrevisao.new()
 	mundo.add_child(_previsao)
+	efeitos = EfeitosJogada.new()
+	efeitos.tremor = _tremor
+	efeitos.flash_tela = flash_tela
+	mundo.add_child(efeitos)
+	efeitos.seguir(_ponto_bola)
 	_sim = FisicaBola.new(b.config_bola, q)
 	for a in modo.contexto.atletas:
 		if a == jogador:
@@ -79,6 +91,7 @@ func configurar(m: Modo4x4, j: AtletaJogador, b: Bola, q: ConfigQuadra, p: Pipel
 		_baloes[a] = balao
 	modo.contato_feito.connect(_ao_contato)
 	modo.ponto_marcado.connect(_ao_ponto)
+	modo.jogada_especial.connect(_ao_jogada)
 	modo.placar_mudou.connect(func(_t): atualizar_placar())
 	atualizar_placar()
 
@@ -120,6 +133,10 @@ func _ao_ponto(vencedor: int, motivo: int, descricao: String, tipo_ultimo: int, 
 	popup.mostrar(p.pontos_de(jogador.lado), p.pontos_de(-jogador.lado), vencedor == jogador.lado,
 		titulo, descricao)
 	_comemorar(vencedor)
+	var nosso_ponto := vencedor == jogador.lado
+	efeitos.ponto(Vector3(0.0, 0.0, vencedor * quadra.meio_comprimento() * CENTRO_LADO), nosso_ponto)
+	if modo.som != null:
+		modo.som.tocar_torcida_ponto(nosso_ponto)
 
 
 ## Título curto do lance (o detalhe completo vem do árbitro).
@@ -181,16 +198,32 @@ func _ao_contato(a: Atleta, acao: Atleta.Acao, qualidade: float) -> void:
 	var forte := acao == Atleta.Acao.ATAQUE or acao == Atleta.Acao.BLOQUEIO or acao == Atleta.Acao.SAQUE_BATER
 	if forte and v >= VEL_CLARAO:
 		_clarao.disparar(bola.fisica.posicao, clampf(qualidade, 0.3, 1.0))
+	# Cortada que não é forte nem finta ganha o tapa "fraco" (variação por força do golpe).
+	if acao == Atleta.Acao.ATAQUE and v < Modo4x4.VEL_CORTADA_FORTE_MS and modo.som != null \
+			and not (modo.ultimo_res != null and modo.ultimo_res.finta):
+		modo.som.tocar_jogada(&"cortada_fraca", bola.fisica.posicao,
+			modo.ultimo_res.forca if modo.ultimo_res != null else 0.5)
 	var perto := a.posicao_fisica().distance_to(jogador.posicao_fisica()) < DIST_TREMOR
 	if perto and (acao == Atleta.Acao.ATAQUE or acao == Atleta.Acao.BLOQUEIO):
 		_tremor.adicionar(TremorCamera.TRAUMA_BLOQUEIO if acao == Atleta.Acao.BLOQUEIO
 			else TremorCamera.TRAUMA_CORTADA)
 
 
+## Jogada especial (ver `Modo4x4.jogada_especial`): efeito visual + som extra.
+func _ao_jogada(tipo: StringName, a: Atleta, posicao: Vector3) -> void:
+	var res := modo.ultimo_res
+	var forca := res.forca if res != null else 1.0
+	var qualidade := res.qualidade if res != null else 1.0
+	efeitos.jogada(tipo, posicao, forca, qualidade, a.lado == jogador.lado, _ajudas)
+	if modo.som != null:
+		modo.som.tocar_jogada(tipo, posicao, forca, qualidade)
+
+
 # ---------------- A cada quadro ----------------
 
 ## `dt_real`: tempo real do quadro (o tremor não deve ficar lento na câmera lenta).
 func atualizar(dt_real: float, delta: float, ajudas: bool) -> void:
+	_ajudas = ajudas
 	_ponto_bola.global_position = bola.fisica.posicao
 	pipeline.tremor_deslocamento = _tremor.deslocamento(dt_real)
 	pipeline.tremor_rotacao = _tremor.rotacao(dt_real)

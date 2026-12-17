@@ -28,6 +28,20 @@ const INTERFACE_CONFIRMAR := &"interface_confirmar"
 const PONTO := &"ponto"
 const PONTO_PERDIDO := &"ponto_perdido"
 const AMBIENTE := &"ambiente"
+# Jogadas especiais (camadas por cima do som base do contato).
+const FINTA := &"finta"
+const ATAQUE_FORTE := &"ataque_forte"
+const ATAQUE_FRACO := &"ataque_fraco"
+const BLOQUEIO_PAREDAO := &"bloqueio_paredao"
+const BLOQUEIO_TOQUE := &"bloqueio_toque"
+const BLOQUEIO_QUEBRADO := &"bloqueio_quebrado"
+const LEVANTAMENTO := &"levantamento"
+const SEGUNDA := &"segunda"
+const RECEPCAO_BOA := &"recepcao_boa"
+const RECEPCAO_RUIM := &"recepcao_ruim"
+const TORCIDA_PONTO_NOSSO := &"torcida_ponto_nosso"
+const TORCIDA_PONTO_DELES := &"torcida_ponto_deles"
+const TORCIDA_SWELL := &"torcida_swell"
 
 # Categorias de volume.
 const EFEITOS := &"efeitos"
@@ -49,6 +63,9 @@ const CATEGORIA := {
 	&"ponto": &"interface",
 	&"ponto_perdido": &"interface",
 	&"ambiente": &"ambiente",
+	&"torcida_ponto_nosso": &"ambiente",
+	&"torcida_ponto_deles": &"ambiente",
+	&"torcida_swell": &"ambiente",
 }
 
 const EVENTOS: Array[StringName] = [
@@ -56,6 +73,9 @@ const EVENTOS: Array[StringName] = [
 	&"quique_concreto", &"bola_rede", &"antena", &"bloqueio", &"passos", &"peixinho_queda",
 	&"apito_curto", &"apito_longo", &"chamada_minha_m", &"chamada_minha_f",
 	&"interface_clique", &"interface_confirmar", &"ponto", &"ponto_perdido", &"ambiente",
+	&"finta", &"ataque_forte", &"ataque_fraco", &"bloqueio_paredao", &"bloqueio_toque",
+	&"bloqueio_quebrado", &"levantamento", &"segunda", &"recepcao_boa", &"recepcao_ruim",
+	&"torcida_ponto_nosso", &"torcida_ponto_deles", &"torcida_swell",
 ]
 
 # --------------------------------------------------------------- ajustes
@@ -71,6 +91,20 @@ const EVENTOS: Array[StringName] = [
 ## Volume do som mais fraco (intensidade 0) em relação ao mais forte, em dB.
 @export var faixa_intensidade_db := 18.0
 @export var volume_ambiente_db := -8.0
+
+## Jogadas especiais: qualidade (0–1) a partir da qual a recepção soa "boa" (senão "ruim"),
+## e intensidades de cada camada (0–1) / folga de pitch por força do golpe.
+const QUALIDADE_RECEPCAO_BOA := 0.6
+const INTENSIDADE_FINTA := 0.7
+const INTENSIDADE_LEVANTAMENTO := 0.75
+const INTENSIDADE_SEGUNDA := 0.85
+const INTENSIDADE_BLOQUEIO_TOQUE := 0.8
+const INTENSIDADE_TORCIDA_NOSSA := 0.9
+const INTENSIDADE_TORCIDA_DELES := 0.7
+const INTENSIDADE_TORCIDA_BLOQUEIO := 0.6
+## Cortada forte/fraca: a força 0..1 vira intensidade (mín–1) e pitch (±) do som.
+const INTENSIDADE_ATAQUE_MIN := 0.5
+const PITCH_FORCA := 0.08
 
 var volume_geral := 1.0
 var _volumes := {&"efeitos": 1.0, &"voz": 1.0, &"ambiente": 1.0, &"interface": 1.0}
@@ -108,7 +142,7 @@ func _process(_delta: float) -> void:
 
 # ------------------------------------------------------------------ API
 ## Toca um som 3D na posição dada. intensidade 0..1 (use intensidade_por_velocidade para a bola).
-func tocar(evento: StringName, posicao: Vector3, intensidade := 1.0) -> AudioStreamPlayer3D:
+func tocar(evento: StringName, posicao: Vector3, intensidade := 1.0, pitch_extra := 1.0) -> AudioStreamPlayer3D:
 	_garantir()
 	var stream := _escolher(evento)
 	if stream == null or not is_inside_tree():
@@ -116,24 +150,65 @@ func tocar(evento: StringName, posicao: Vector3, intensidade := 1.0) -> AudioStr
 	var p := _pegar_3d()
 	p.stream = stream
 	p.global_position = posicao
-	p.pitch_scale = 1.0 + _rng.randf_range(-variacao_pitch, variacao_pitch)
+	p.pitch_scale = (1.0 + _rng.randf_range(-variacao_pitch, variacao_pitch)) * pitch_extra
 	p.volume_db = _db(evento, intensidade)
 	p.play()
 	return p
 
 
 ## Toca sem posição (interface, apito do árbitro "na cabeça", ponto).
-func tocar_2d(evento: StringName, intensidade := 1.0) -> AudioStreamPlayer:
+func tocar_2d(evento: StringName, intensidade := 1.0, pitch_extra := 1.0) -> AudioStreamPlayer:
 	_garantir()
 	var stream := _escolher(evento)
 	if stream == null or not is_inside_tree():
 		return null
 	var p := _pegar_2d()
 	p.stream = stream
-	p.pitch_scale = 1.0 + _rng.randf_range(-variacao_pitch, variacao_pitch) * 0.5
+	p.pitch_scale = (1.0 + _rng.randf_range(-variacao_pitch, variacao_pitch) * 0.5) * pitch_extra
 	p.volume_db = _db(evento, intensidade)
 	p.play()
 	return p
+
+
+## Som extra de uma jogada especial (ver `Modo4x4.jogada_especial`), por cima do som base do contato.
+## `forca` 0–1 do golpe (cortada), `qualidade` 0–1 do contato; `posicao` = onde estava a bola.
+func tocar_jogada(tipo: StringName, posicao: Vector3, forca := 1.0, qualidade := 1.0) -> void:
+	match tipo:
+		&"finta":
+			tocar(FINTA, posicao, INTENSIDADE_FINTA)
+		&"cortada_forte":
+			var f := clampf(forca, 0.0, 1.0)
+			tocar(ATAQUE_FORTE, posicao, lerpf(INTENSIDADE_ATAQUE_MIN, 1.0, f),
+				1.0 + (0.5 - f) * PITCH_FORCA)
+		&"cortada_fraca":
+			var f2 := clampf(forca, 0.0, 1.0)
+			tocar(ATAQUE_FRACO, posicao, lerpf(INTENSIDADE_ATAQUE_MIN, 1.0, f2),
+				1.0 + (0.5 - f2) * PITCH_FORCA)
+		&"bloqueio_ponto":
+			tocar(BLOQUEIO_PAREDAO, posicao, 1.0)
+			tocar_2d(TORCIDA_SWELL, INTENSIDADE_TORCIDA_BLOQUEIO)
+		&"bloqueio_toque":
+			tocar(BLOQUEIO_TOQUE, posicao, INTENSIDADE_BLOQUEIO_TOQUE)
+		&"bloqueio_quebrado":
+			tocar(BLOQUEIO_QUEBRADO, posicao, 1.0)
+		&"levantamento":
+			tocar(LEVANTAMENTO, posicao, INTENSIDADE_LEVANTAMENTO)
+		&"segunda":
+			tocar(SEGUNDA, posicao, INTENSIDADE_SEGUNDA)
+		&"recepcao":
+			var q := clampf(qualidade, 0.0, 1.0)
+			if q >= QUALIDADE_RECEPCAO_BOA:
+				tocar(RECEPCAO_BOA, posicao, 0.5 + 0.5 * q)
+			else:
+				tocar(RECEPCAO_RUIM, posicao, 1.0 - 0.5 * q)
+
+
+## Torcida reage ao ponto (nosso: palmas e festa; deles: lamento curto).
+func tocar_torcida_ponto(nosso: bool) -> void:
+	if nosso:
+		tocar_2d(TORCIDA_PONTO_NOSSO, INTENSIDADE_TORCIDA_NOSSA)
+	else:
+		tocar_2d(TORCIDA_PONTO_DELES, INTENSIDADE_TORCIDA_DELES)
 
 
 func iniciar_ambiente() -> void:

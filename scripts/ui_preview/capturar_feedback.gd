@@ -23,6 +23,8 @@ const ANEL_FOTO_1 := 0.4
 ## Quadros entre mostrar o popup e a foto (para pegar o número já pulando).
 const QUADROS_POPUP := 14
 const QUADROS_ANIMACAO := 30
+const QUADROS_EFEITO := 6
+const QUADROS_CONFETE := 14
 
 var _saida := ""
 var _olhos: Node3D
@@ -32,6 +34,7 @@ var _anel_tempo: AnelTempo
 var _popup: PopupPonto
 var _placar: PlacarHud
 var _flash: FlashImpacto
+var _efeitos: EfeitosJogada
 var _tremor := TremorCamera.new()
 var _baloes: Array[BalaoFala] = []
 var _marca_dentro: MarcaQueda
@@ -110,6 +113,22 @@ func _capturar() -> void:
 	_baloes[1].falar("FORA!", 3.0)
 	await _esperar(QUADROS_ANIMACAO)
 	await _salvar("3_fora_popup")
+
+	# Foto 4: efeitos das jogadas (cortada forte, finta, bloqueio quebrado, recepção perfeita).
+	_marca_fora.esconder()
+	_popup.esconder()
+	_efeitos.jogada(&"cortada_forte", Vector3(-2.2, 2.4, 0.8), 1.0, 1.0, false, true)
+	_efeitos.jogada(&"finta", Vector3(0.6, 2.9, 0.2), 0.3, 1.0, true, true)
+	_efeitos.jogada(&"bloqueio_quebrado", Vector3(2.6, 2.4, 0.4), 1.0, 1.0, true, true)
+	_efeitos.jogada(&"recepcao", Vector3(-1.2, 0.9, 3.2), 1.0, 0.95, true, true)
+	await _esperar(QUADROS_EFEITO)
+	await _salvar("4_jogadas")
+
+	# Foto 5: ponto nosso (confete na quadra de quem marcou).
+	_efeitos.esconder_tudo()
+	_efeitos.ponto(Vector3(0, 0, 4.5), true)
+	await _esperar(QUADROS_CONFETE)
+	await _salvar("5_confete")
 	quit(0)
 
 
@@ -170,6 +189,8 @@ func _criar_feedback(mundo: Node) -> void:
 	mundo.add_child(_marca_fora)
 	_flash = FlashImpacto.new()
 	mundo.add_child(_flash)
+	_efeitos = EfeitosJogada.new()
+	mundo.add_child(_efeitos)
 
 
 func _esperar(n: int) -> void:
