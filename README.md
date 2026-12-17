@@ -25,13 +25,18 @@ Foco em leitura de jogada, timing e decisão, com física, medidas e tempos do v
 | Saque | Escolha **BAIXO / CIMA / VIAGEM**, mire, **segure SACAR** (a barra enche) e **solte na faixa dourada**. O personagem lança e bate sozinho | L (segurar/soltar) |
 | Manchete | **MANCHETE** quando a bola estiver chegando: sai no melhor ponto e vai para o levantador (no 3º toque, para a mira) | J |
 | Levantamento | **TOQUE** quando a bola estiver chegando. Antes, escolha **FRENTE / COSTAS / 2ª BOLA** e a altura (**RÁPIDA / MÉDIA / ALTA**); sem escolher, vale para onde você olha | K |
-| Ataque | Corra para a rede, **segure ATAQUE** (carrega o pulo) e **solte** para saltar. No ar fica em câmera lenta: mire; a cortada sai sozinha no melhor ponto | L |
+| Ataque | Corra para a rede, **segure ATAQUE** (carrega o pulo) e **solte** para saltar. No ar fica em câmera lenta: mire; a cortada sai sozinha no melhor ponto, ou **aperte ATAQUE de novo** para bater na hora | L |
 | Bloqueio | Perto da rede, parado, com a bola do adversário: o botão vira **BLOQUEIO** (segure e solte) | L |
 | Saltar | **SALTAR** (segurar = mais alto) | Espaço |
 | Peixinho | **PEIXINHO** na direção do joystick | Shift |
 | Chamar a bola | **MINHA!** | C |
 
 O botão que pisca é a sugestão do momento (para aprender os comandos).
+
+### Novidades da v0.5.1 (correções)
+- Cortada, toque e manchete pegam bolas que passam um pouco longe da mão (antes passavam sem batida e o botão parecia travado).
+- Apertar o botão de novo faz a ação **na hora** (cortada no ar, toque ou manchete), sem esperar.
+- Toque/manchete ficam valendo 1,6 s; se a bola não chegar, o aviso diz **Cedo!** ou **Longe!**.
 
 ### Novidades da v0.5 (controles e feedback)
 - **Saque:** escolha o tipo (POR BAIXO, POR CIMA, VIAGEM), mire com o olhar (arco pontilhado mostra o caminho) e segure SACAR para encher a barra de força; a faixa dourada é a força ideal.
