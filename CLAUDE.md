@@ -9,3 +9,6 @@
 - Pages: o job `pages` empurra a versão Web para o ramo `gh-pages` (Settings > Pages > Deploy from branch gh-pages).
 - Decisões do dono: bola fica ESCONDIDA atrás de jogadores (realismo); visual pixelado "hora azul" (ver `referencias/`).
 - Etapas e requisitos completos: `docs/ESPECIFICACAO.md`.
+- Proxy desta sessão: bloqueia API de secrets/variables/pages do GitHub e o domínio github.io; logs de jobs (`actions/jobs/<id>/logs`) e assets de release (`releases/assets/<id>` com Accept octet-stream) funcionam. `ci/debug.keystore` fica no repo por isso (chave de debug pública).
+- Pré-teste Web local: exportar e abrir com Playwright/Chromium (`--use-angle=swiftshader`).
+- Antena: 0,80 m acima da rede (FIVB). Cenário em `scripts/cenario/` (ConstrutorCenario cria o próprio WorldEnvironment e o sol).
