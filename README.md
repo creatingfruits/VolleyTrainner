@@ -17,6 +17,15 @@ Foco em leitura de jogada, timing e decisão, com física, medidas e tempos do v
    toque em **Configurações** → ative **Permitir desta fonte** (para o navegador ou gerenciador de arquivos) → volte e toque em **Instalar**.
 4. Para atualizar, baixe o APK novo e instale por cima (os dados são mantidos).
 
+## Controles (Treino Livre — v0.2)
+| Ação | Celular | PC (depuração) |
+|---|---|---|
+| Andar | Arraste o dedo na metade esquerda da tela (joystick aparece onde você tocar) | W A S D |
+| Olhar | Arraste o dedo na metade direita | Arrastar com o mouse |
+| Saltar | Botão **SALTAR** | Espaço |
+| Pedir lançamento | Botão **LANÇAR** | E |
+| Trocar tipo (por baixo, flutuante, viagem, ataque) | Botão **TIPO** | Q |
+
 ## Como o projeto é construído
 Tudo roda no GitHub Actions (`.github/workflows/build.yml`) a cada push na `main`:
 testes automáticos → screenshots (renderização por software) → APK Android + versão Web →

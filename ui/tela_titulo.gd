@@ -25,6 +25,22 @@ func _ready() -> void:
 	coluna.add_child(_rotulo("treino de vôlei em primeira pessoa", 28, COR_TEXTO))
 	var versao := "v" + str(ProjectSettings.get_setting("application/config/version"))
 	coluna.add_child(_rotulo(versao, 22, COR_TEXTO.darkened(0.3)))
+	var espaco := Control.new()
+	espaco.custom_minimum_size = Vector2(0, 40)
+	coluna.add_child(espaco)
+	var botao := Button.new()
+	botao.text = "  TREINO LIVRE  "
+	botao.add_theme_font_size_override("font_size", 32)
+	botao.add_theme_color_override("font_color", COR_FUNDO)
+	var estilo := StyleBoxFlat.new()
+	estilo.bg_color = COR_OURO
+	estilo.set_corner_radius_all(10)
+	estilo.content_margin_top = 14
+	estilo.content_margin_bottom = 14
+	for s in ["normal", "hover", "pressed", "focus"]:
+		botao.add_theme_stylebox_override(s, estilo)
+	botao.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/jogo.tscn"))
+	coluna.add_child(botao)
 
 
 func _rotulo(texto: String, tamanho: int, cor: Color) -> Label:

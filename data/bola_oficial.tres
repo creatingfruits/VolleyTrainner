@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="ConfigBola" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/fisica/config_bola.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+massa = 0.27
+diametro = 0.21
+densidade_ar = 1.2
+gravidade = 9.81
+cd_baixa_vel = 0.45
+cd_alta_vel = 0.2
+v_crise_inicio = 12.0
+v_crise_fim = 20.0
+coef_magnus = 1.0
+cl_max = 0.35
+decaimento_giro = 0.1
+intensidade_flutuacao = 0.08
+frequencia_flutuacao = 1.5
+restituicao_chao = 0.65
+atrito_chao = 0.5
+restituicao_rede = 0.15
+amortecimento_rede = 0.6
+restituicao_antena = 0.5
+restituicao_poste = 0.6
