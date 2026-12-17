@@ -12,3 +12,5 @@
 - Proxy desta sessão: bloqueia API de secrets/variables/pages do GitHub e o domínio github.io; logs de jobs (`actions/jobs/<id>/logs`) e assets de release (`releases/assets/<id>` com Accept octet-stream) funcionam. `ci/debug.keystore` fica no repo por isso (chave de debug pública).
 - Pré-teste Web local: exportar e abrir com Playwright/Chromium (`--use-angle=swiftshader`).
 - Antena: 0,80 m acima da rede (FIVB). Cenário em `scripts/cenario/` (ConstrutorCenario cria o próprio WorldEnvironment e o sol).
+- Etapa 2 (v0.3.0): Modo4x4 (`scripts/modes/modo_4x4.gd`) orquestra cérebros → atletas → bola → contatos → árbitro. Bots em `scripts/bots/` (referência sem gráficos: `simulador_rally.gd`). `tools/simular_partida.gd` joga uma partida inteira só com bots (CI roda). Para acelerar simulação: subir `physics_ticks_per_second` junto com `time_scale` (senão o passo da física cresce).
+- Personagens: `CorpoAtleta` (esqueleto + IK, contorno como malha irmã — no Compatibility `next_pass`/POSITION não funcionam em malha com skin). Estilo original "toy" pedido pelo dono (referências em `referencias/personagens/`).

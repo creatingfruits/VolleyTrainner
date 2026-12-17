@@ -7,6 +7,7 @@ class_name ControlesTouch
 extends Control
 
 signal botao_apertado(id: StringName)
+signal botao_solto(id: StringName)
 
 const COR_ARO := Color(0.85, 0.88, 1.0)
 const COR_OURO := Color("d9b45a")
@@ -25,6 +26,11 @@ var _dedo_olhar := -1
 ## dedo -> id do botão segurado
 var _dedos_botao := {}
 var _fonte: Font
+## Carga do salto (0–1) desenhada como anel no botão SALTAR; <0 esconde.
+var carga_salto := -1.0
+var mostrar_mira := true
+## Botão em destaque (pulsando): ação sugerida agora.
+var destaque: StringName = &""
 
 
 func _init(config: ConfigControles) -> void:
@@ -36,8 +42,14 @@ func _init(config: ConfigControles) -> void:
 
 ## Adiciona um botão. 'canto' é a distância (em px) do canto inferior do lado dos botões.
 func adicionar_botao(id: StringName, rotulo: String, canto: Vector2, raio := 62.0) -> void:
-	_botoes[id] = {"canto": canto, "raio": raio, "rotulo": rotulo}
+	_botoes[id] = {"canto": canto, "raio": raio, "rotulo": rotulo, "visivel": true}
 	queue_redraw()
+
+
+func definir_visivel(id: StringName, visivel: bool) -> void:
+	if _botoes.has(id) and _botoes[id]["visivel"] != visivel:
+		_botoes[id]["visivel"] = visivel
+		queue_redraw()
 
 
 func renomear_botao(id: StringName, rotulo: String) -> void:
@@ -90,6 +102,8 @@ func _tratar_toque(e: InputEventScreenTouch) -> void:
 		elif _dedo_olhar == -1:
 			_dedo_olhar = e.index
 	else:
+		if _dedos_botao.has(e.index):
+			botao_solto.emit(_dedos_botao[e.index])
 		_dedos_botao.erase(e.index)
 		if e.index == _dedo_joystick:
 			_dedo_joystick = -1
@@ -114,27 +128,39 @@ func _tratar_arrasto(e: InputEventScreenDrag) -> void:
 func _botao_em(p: Vector2) -> StringName:
 	for id in _botoes:
 		var b: Dictionary = _botoes[id]
+		if not b["visivel"]:
+			continue
 		if p.distance_to(_centro_botao(b)) <= _raio_botao(b) * 1.15:
 			return id
 	return &""
 
 
 func esta_segurando(id: StringName) -> bool:
-	return id in _dedos_botao.values()
+	return id in _dedos_botao.values() or _teclas_seguradas.has(id)
 
 
 ## Teclado para depuração no PC.
+const TECLAS := {KEY_SPACE: &"saltar", KEY_J: &"manchete", KEY_K: &"toque", KEY_L: &"ataque",
+	KEY_SHIFT: &"peixinho", KEY_C: &"chamar", KEY_E: &"lancar", KEY_Q: &"tipo"}
+var _teclas_seguradas := {}
+
+
 func _unhandled_key_input(evento: InputEvent) -> void:
 	var k := evento as InputEventKey
-	if k == null or not k.pressed or k.echo:
+	if k == null or k.echo or not TECLAS.has(k.keycode):
 		return
-	match k.keycode:
-		KEY_SPACE: botao_apertado.emit(&"saltar")
-		KEY_E: botao_apertado.emit(&"lancar")
-		KEY_Q: botao_apertado.emit(&"tipo")
+	var id: StringName = TECLAS[k.keycode]
+	if k.pressed:
+		_teclas_seguradas[id] = true
+		botao_apertado.emit(id)
+	else:
+		_teclas_seguradas.erase(id)
+		botao_solto.emit(id)
 
 
 func _process(_delta: float) -> void:
+	if not destaque.is_empty() or carga_salto >= 0.0:
+		queue_redraw()
 	if _dedo_joystick != -1:
 		return
 	var t := Vector2(
@@ -150,13 +176,27 @@ func _draw() -> void:
 		draw_circle(_centro_joystick, r, Color(0.08, 0.1, 0.18, 0.35 * a))
 		draw_arc(_centro_joystick, r, 0.0, TAU, 48, Color(COR_ARO, 0.6 * a), 3.0)
 		draw_circle(_ponta_joystick, r * 0.4, Color(COR_ARO, 0.55 * a))
+	if mostrar_mira:
+		var m := size * 0.5
+		var cor_mira := Color(1, 1, 1, 0.55)
+		draw_line(m - Vector2(9, 0), m - Vector2(3, 0), cor_mira, 2.0)
+		draw_line(m + Vector2(3, 0), m + Vector2(9, 0), cor_mira, 2.0)
+		draw_line(m - Vector2(0, 9), m - Vector2(0, 3), cor_mira, 2.0)
+		draw_line(m + Vector2(0, 3), m + Vector2(0, 9), cor_mira, 2.0)
 	for id in _botoes:
 		var b: Dictionary = _botoes[id]
+		if not b["visivel"]:
+			continue
 		var c := _centro_botao(b)
 		var r := _raio_botao(b)
 		var apertado := esta_segurando(id)
 		draw_circle(c, r, Color(0.08, 0.11, 0.2, (0.75 if apertado else 0.45) * a))
-		draw_arc(c, r, 0.0, TAU, 40, Color(COR_OURO, a), 3.0)
+		var aro := 3.0
+		if id == destaque:
+			aro = 3.0 + 2.5 * (0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.012))
+		draw_arc(c, r, 0.0, TAU, 40, Color(COR_OURO, a), aro)
+		if id == &"saltar" and carga_salto >= 0.0:
+			draw_arc(c, r + 7.0, -PI * 0.5, -PI * 0.5 + TAU * carga_salto, 40, Color(1, 1, 1, 0.9), 6.0)
 		var texto: String = b["rotulo"]
 		var tam := int(18 * controles.tamanho_botoes)
 		var largura := _fonte.get_string_size(texto, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x

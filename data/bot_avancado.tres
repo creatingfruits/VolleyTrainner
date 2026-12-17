@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="ConfigBot" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/bots/config_bot.gd" id="1"]
+
+; Bot avançado: reage rápido, lê bem, disfarça o corpo, explora o bloqueio, bola de fundo, saque agressivo.
+[resource]
+script = ExtResource("1")
+tempo_reacao = 0.18
+variacao_reacao = 0.03
+erro_leitura = 0.45
+fracao_erro_residual = 0.06
+vel_giro = 700.0
+peso_levantar_ponta_esquerda = 1.0
+peso_levantar_ponta_direita = 0.9
+peso_bola_fundo = 0.35
+peso_diagonal = 1.0
+peso_paralela = 0.8
+peso_largada = 0.35
+peso_explorar_bloqueio = 0.3
+variedade_jogadas = 0.75
+disfarce_sinais = 0.7
+margem_linhas_ataque = 0.5
+carga_salto_ataque = 0.85
+leitura_bloqueio = 0.8
+tempo_olhar_alvo = 0.06
+preferencia_bloqueio = 2
+chance_bloqueio_duplo = 0.7
+atraso_bloqueio = 0.08
+erro_tempo_bloqueio = 0.03
+agressividade_saque = 0.75
+chance_saque_viagem = 0.35
+margem_saque = 1.4
+tecnica = 0.88

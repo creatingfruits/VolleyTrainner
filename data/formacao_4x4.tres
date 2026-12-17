@@ -1,0 +1,7 @@
+[gd_resource type="Resource" script_class="Formacao4x4" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/bots/formacao_4x4.gd" id="1"]
+
+; Posições-base do 4x4 (valores padrão do script; ver comentários em formacao_4x4.gd).
+[resource]
+script = ExtResource("1")

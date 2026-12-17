@@ -1,0 +1,430 @@
+## Partida 4x4: 1 levantador fixo na rede + 3 no fundo (pontas e líbero), sem rotação.
+## Orquestra a ordem de cada passo fixo (120 Hz):
+##   cérebros dos bots → atletas → bola → contatos → árbitro.
+class_name Modo4x4
+extends Node
+
+signal mensagem(texto: String, duracao: float)
+signal placar_mudou(texto: String)
+signal partida_acabou(resumo: Dictionary)
+signal contato_feito(atleta: Atleta, acao: Atleta.Acao, qualidade: float)
+
+const LADO_JOGADOR := 1
+## Pausas (s) entre os momentos do rally.
+const PAUSA_PONTO := 2.2
+const PAUSA_PREPARACAO := 1.6
+const PAPEIS := [ContextoJogo.Papel.LEVANTADOR, ContextoJogo.Papel.PONTA_ESQUERDA,
+	ContextoJogo.Papel.PONTA_DIREITA, ContextoJogo.Papel.LIBERO]
+const NOMES_PAPEL := ["Levantador", "Ponta esquerda", "Ponta direita", "Líbero"]
+const DIFICULDADES := ["res://data/bot_iniciante.tres", "res://data/bot_intermediario.tres",
+	"res://data/bot_avancado.tres"]
+
+var quadra: ConfigQuadra
+var config_bola: ConfigBola
+var regras: ConfigRegras
+var contato_cfg: ConfigContato
+var formacao: Formacao4x4
+var config_bot: ConfigBot
+
+var contexto := ContextoJogo.new()
+var arbitro: Arbitro
+var placar: Placar
+var estatisticas := Estatisticas.new()
+var contato: Contato
+var bola: Bola
+var jogador: AtletaJogador
+var cerebros := {}  # Atleta -> CerebroBot
+var corpos := {}  # Atleta -> CorpoAtleta
+var tempo := 0.0
+
+var _res := Contato.Resultado.new()
+var _pausa := 0.0
+var _proxima_fase := ContextoJogo.Fase.PREPARANDO_SAQUE
+var _mundo: Node
+## Carregando o saque do jogador: true depois de lançar a bola.
+var _jogador_lancou := false
+
+
+func configurar(mundo: Node, cfg_quadra: ConfigQuadra, cfg_bola: ConfigBola, jogador_atleta: AtletaJogador,
+		a_bola: Bola) -> void:
+	_mundo = mundo
+	quadra = cfg_quadra
+	config_bola = cfg_bola
+	jogador = jogador_atleta
+	bola = a_bola
+	bola.passo_automatico = false
+	regras = load(Sessao.regras_caminho)
+	contato_cfg = load("res://data/contato_padrao.tres")
+	formacao = load("res://data/formacao_4x4.tres")
+	config_bot = load(DIFICULDADES[Sessao.dificuldade])
+	contato = Contato.new(contato_cfg, config_bola, quadra)
+	arbitro = Arbitro.new(regras, quadra)
+	placar = Placar.new(regras, LADO_JOGADOR)
+	arbitro.ponto.connect(_ao_ponto)
+	placar.partida_terminada.connect(_ao_fim_partida)
+	contexto.quadra = quadra
+	contexto.regras = regras
+	contexto.fisica = bola.fisica
+	_criar_times()
+
+
+# ---------------- Montagem ----------------
+
+func _criar_times() -> void:
+	var id := 0
+	for lado in [LADO_JOGADOR, -LADO_JOGADOR]:
+		for papel in PAPEIS:
+			var e_jogador: bool = lado == LADO_JOGADOR and papel == Sessao.papel_jogador
+			var a: Atleta = jogador if e_jogador else _criar_bot(lado, papel, id)
+			a.lado = lado
+			a.id_jogador = id
+			a.set_physics_process(false)
+			_limitar_ao_lado(a)
+			contexto.atletas.append(a)
+			contexto.papeis[id] = papel
+			id += 1
+	for a in contexto.atletas:
+		if a != jogador or Sessao.autojogo:
+			cerebros[a] = CerebroBot.new(a, contexto, config_bot, formacao)
+	jogador.controlado_por_bot = Sessao.autojogo
+
+
+func _criar_bot(lado: int, papel: int, id: int) -> Atleta:
+	var a := Atleta.new()
+	a.config = _config_bot_atleta(papel, id)
+	_mundo.add_child(a)
+	var corpo := CorpoAtleta.new()
+	a.add_child(corpo)
+	corpo.configurar(a.config, _aparencia(lado, papel, id))
+	corpo.criar_oclusores()
+	corpos[a] = corpo
+	return a
+
+
+## Bots com alturas e impulsões variadas e plausíveis para o papel.
+func _config_bot_atleta(papel: int, id: int) -> ConfigAtleta:
+	var c := ConfigAtleta.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1000 + id
+	match papel:
+		ContextoJogo.Papel.LEVANTADOR: c.altura = rng.randf_range(1.74, 1.86)
+		ContextoJogo.Papel.LIBERO: c.altura = rng.randf_range(1.66, 1.78)
+		_: c.altura = rng.randf_range(1.80, 1.94)
+	c.impulsao = rng.randf_range(0.45, 0.62)
+	c.tecnica = config_bot.tecnica
+	c.destro = rng.randf() > 0.15
+	return c
+
+
+const CABELOS := [Color("2a2220"), Color("4a3426"), Color("1b1b22"), Color("6b4a2e"), Color("c9a25a")]
+const PELES := [Color("e8c4a6"), Color("c99a7c"), Color("a8765a"), Color("7a5238")]
+
+
+func _aparencia(lado: int, papel: int, id: int) -> AparenciaAtleta:
+	var ap := AparenciaAtleta.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77 + id * 13
+	if lado == LADO_JOGADOR:
+		ap.cor_camiseta = Color("2c3a5e")
+		ap.cor_short = Color("1d2440")
+		ap.cor_detalhe = Color("d9b45a")
+	else:
+		ap.cor_camiseta = Color("b9bfcc")
+		ap.cor_short = Color("4d5466")
+		ap.cor_detalhe = Color("6d86b8")
+	ap.numero = [3, 7, 10, 12, 5, 9, 14, 1][id % 8]
+	ap.cor_pele = PELES[rng.randi() % PELES.size()]
+	ap.cor_cabelo = CABELOS[rng.randi() % CABELOS.size()]
+	ap.estilo_cabelo = rng.randi() % 5
+	ap.meias_longas = rng.randf() > 0.6
+	if papel == ContextoJogo.Papel.LIBERO:
+		ap.cor_camiseta = ap.cor_detalhe.darkened(0.15)  # líbero com camisa diferente
+	return ap
+
+
+func _limitar_ao_lado(a: Atleta) -> void:
+	# Do próprio lado (até a linha central) e até a zona livre.
+	var fundo := quadra.meio_comprimento() + quadra.zona_livre_fundo - 0.3
+	var larg := quadra.meia_largura() + quadra.zona_livre_lateral - 0.3
+	if a.lado > 0:
+		a.definir_limites(AABB(Vector3(-larg, 0, 0.05), Vector3(larg * 2.0, 10, fundo)))
+	else:
+		a.definir_limites(AABB(Vector3(-larg, 0, -fundo), Vector3(larg * 2.0, 10, fundo - 0.05)))
+
+
+func nome_papel_jogador() -> String:
+	return NOMES_PAPEL[Sessao.papel_jogador]
+
+
+# ---------------- Fluxo ----------------
+
+func iniciar() -> void:
+	_preparar_saque()
+
+
+func _preparar_saque() -> void:
+	contexto.fase = ContextoJogo.Fase.PREPARANDO_SAQUE
+	contexto.lado_sacador = placar.sacador
+	contexto.sacador = _escolher_sacador(placar.sacador)
+	contexto.ultimo_toque = null
+	contexto.toques_lado = 0
+	contexto.chamada = null
+	contexto.lado_posse = placar.sacador
+	_posicionar_todos()
+	_jogador_lancou = false
+	bola.segurar(_mao_do_sacador())
+	_pausa = PAUSA_PREPARACAO
+	_proxima_fase = ContextoJogo.Fase.SAQUE
+	placar_mudou.emit(placar.texto_placar())
+	if contexto.sacador == jogador:
+		mensagem.emit("Seu saque: toque em SACAR para lançar a bola e de novo para bater", 3.5)
+
+
+func _escolher_sacador(lado: int) -> Atleta:
+	# Cada time segue a própria ordem de saque; avança quando o time recupera o saque.
+	var total := placar.pontos_a + placar.pontos_b
+	return contexto.atleta_com_papel(lado, formacao.papel_sacador(total))
+
+
+## Entre um rally e outro, todos vão (num corte) para as posições de saque/recepção.
+func _posicionar_todos() -> void:
+	for a in contexto.atletas:
+		var p: Vector3
+		if a == contexto.sacador:
+			p = Vector3(formacao.x_saque * a.lado, 0, a.lado * (quadra.meio_comprimento() + 1.0))
+		else:
+			var lista: Array[Vector3] = formacao.saque_proprio if a.lado == placar.sacador else formacao.recepcao
+			p = formacao.posicao(lista, contexto.papel(a), a.lado)
+		a.teleportar(p)
+		a.yaw = 0.0 if a.lado > 0 else 180.0
+		a.encerrar_acao()
+	if jogador:
+		jogador.definir_direcao(0.0, -6.0)
+
+
+func _mao_do_sacador() -> Vector3:
+	var s := contexto.sacador
+	return s.posicao_fisica() + s.frente() * 0.3 + Vector3(0, s.config.altura * 0.62, 0)
+
+
+func _physics_process(dt: float) -> void:
+	tempo += dt
+	contexto.tempo = tempo
+	if _pausa > 0.0:
+		_pausa -= dt
+		if _pausa <= 0.0:
+			_entrar_fase(_proxima_fase)
+	for a in cerebros:
+		cerebros[a].atualizar(dt)
+	for a in contexto.atletas:
+		a.passo(dt)
+	if contexto.fase == ContextoJogo.Fase.SAQUE and not bola.ativa:
+		bola.segurar(_mao_do_sacador())
+	bola.avancar(dt)
+	_verificar_contatos()
+	if arbitro.rally_ativo:
+		arbitro.processar_bola(bola.fisica, tempo)
+		arbitro.atualizar(tempo)
+
+
+func _entrar_fase(f: ContextoJogo.Fase) -> void:
+	match f:
+		ContextoJogo.Fase.SAQUE:
+			contexto.fase = ContextoJogo.Fase.SAQUE
+			arbitro.iniciar_rally(placar.sacador, tempo)
+			if cerebros.has(contexto.sacador):
+				cerebros[contexto.sacador].notificar_saque_autorizado()
+		ContextoJogo.Fase.PREPARANDO_SAQUE:
+			if not placar.terminada:
+				_preparar_saque()
+
+
+# ---------------- Saque do jogador ----------------
+
+## Botão SACAR: primeiro lança a bola, depois bate (no ar = viagem; no chão = flutuante).
+func jogador_sacar() -> void:
+	if contexto.fase != ContextoJogo.Fase.SAQUE or contexto.sacador != jogador:
+		return
+	if not _jogador_lancou:
+		jogador.iniciar_acao(Atleta.Acao.SAQUE_LANCAR)
+		contato.lancar_saque(jogador, bola.fisica, false)
+		bola.relancada()
+		_jogador_lancou = true
+	else:
+		jogador.iniciar_acao(Atleta.Acao.SAQUE_BATER)
+
+
+## Chamado pelos bots via sinal: quando um bot começa o lançamento do saque.
+func _ao_bot_iniciar_acao(acao: Atleta.Acao, a: Atleta) -> void:
+	if acao == Atleta.Acao.SAQUE_LANCAR and a == contexto.sacador and contexto.fase == ContextoJogo.Fase.SAQUE:
+		contato.lancar_saque(a, bola.fisica, cerebros[a].saque_em_salto)
+		bola.relancada()
+
+
+func conectar_sinais_bots() -> void:
+	for a in cerebros:
+		a.acao_iniciada.connect(_ao_bot_iniciar_acao.bind(a))
+
+
+# ---------------- Contatos ----------------
+
+func _verificar_contatos() -> void:
+	if not bola.ativa or contexto.fase == ContextoJogo.Fase.PONTO:
+		return
+	for a in contexto.atletas:
+		if a.acao == Atleta.Acao.NENHUMA or a.acao == Atleta.Acao.SAQUE_LANCAR:
+			continue
+		var alvo: Vector3 = cerebros[a].alvo_contato() if cerebros.has(a) else alvo_jogador(a.acao)
+		if contato.tentar(a, bola.fisica, alvo, _res):
+			_aplicar_contato(a)
+			return  # um contato por passo
+
+
+func _aplicar_contato(a: Atleta) -> void:
+	bola.fisica.lancar(bola.fisica.posicao, _res.velocidade, _res.giro, 0)
+	bola.relancada()
+	var tipo := _tipo_arbitro(a, _res.acao)
+	if tipo == Arbitro.Tipo.SAQUE:
+		contexto.fase = ContextoJogo.Fase.BOLA_EM_JOGO
+	arbitro.registrar_toque(a.id_jogador, a.lado, tipo, tempo, _res.duracao)
+	estatisticas.registrar_toque(a.id_jogador, tipo)
+	# Mesma contagem do SimuladorRally (referência dos bots): bloqueio não conta.
+	var u := contexto.ultimo_toque
+	if _res.e_bloqueio:
+		contexto.toques_lado = 0
+	elif u != null and u.lado == a.lado and contexto.tipo_ultimo_toque != Atleta.Acao.BLOQUEIO:
+		contexto.toques_lado += 1
+	else:
+		contexto.toques_lado = 1
+	contexto.lado_posse = a.lado
+	contexto.ultimo_toque = a
+	contexto.tipo_ultimo_toque = _res.acao
+	contexto.qualidade_ultimo_toque = _res.qualidade
+	if contexto.chamada == jogador and a == jogador:
+		contexto.chamada = null
+	var q: Dictionary = bola.fisica.prever_queda()
+	contexto.previsao_ponto = q["ponto"]
+	contexto.previsao_tempo = q["tempo"]
+	_registrar_recepcao(a, tipo)
+	for c in cerebros.values():
+		c.notificar_contato(a, _res.acao, _res.qualidade)
+	contato_feito.emit(a, _res.acao, _res.qualidade)
+	if a == jogador:
+		mensagem.emit(_texto_qualidade(_res.qualidade), 1.2)
+
+
+func _tipo_arbitro(a: Atleta, acao: Atleta.Acao) -> int:
+	match acao:
+		Atleta.Acao.SAQUE_BATER:
+			return Arbitro.Tipo.SAQUE if contexto.fase == ContextoJogo.Fase.SAQUE else Arbitro.Tipo.ATAQUE
+		Atleta.Acao.MANCHETE: return Arbitro.Tipo.MANCHETE
+		Atleta.Acao.TOQUE: return Arbitro.Tipo.TOQUE
+		Atleta.Acao.ATAQUE: return Arbitro.Tipo.ATAQUE
+		Atleta.Acao.BLOQUEIO: return Arbitro.Tipo.BLOQUEIO
+		Atleta.Acao.PEIXINHO: return Arbitro.Tipo.PEIXINHO
+	return Arbitro.Tipo.OUTRO
+
+
+## Recepção do saque: nota A/B/C pela distância até a zona do levantador.
+func _registrar_recepcao(a: Atleta, tipo: int) -> void:
+	if contexto.toques_lado != 1 or a.lado == contexto.lado_sacador:
+		return
+	if tipo != Arbitro.Tipo.MANCHETE and tipo != Arbitro.Tipo.TOQUE and tipo != Arbitro.Tipo.PEIXINHO:
+		return
+	if arbitro.ultimo_tipo != Arbitro.Tipo.SAQUE and contexto.toques_lado == 1:
+		pass
+	var d := Vector2(contexto.previsao_ponto.x - zona_levantador(a.lado).x,
+		contexto.previsao_ponto.z - zona_levantador(a.lado).z).length()
+	var nota := "A" if d < 1.5 else ("B" if d < 3.0 else "C")
+	estatisticas.registrar_recepcao(a.id_jogador, nota)
+
+
+func _texto_qualidade(q: float) -> String:
+	if q > 0.8:
+		return "Perfeito!"
+	if q > 0.55:
+		return "Bom"
+	if q > 0.3:
+		return "Ok"
+	return "Contato ruim"
+
+
+## Zona do levantador (onde a recepção deve chegar) de um lado.
+func zona_levantador(lado: int) -> Vector3:
+	var z := formacao.zona_levantador
+	return Vector3(z.x * lado, 0, z.z * lado)
+
+
+# ---------------- Mira do jogador ----------------
+
+## Para onde a bola do jogador vai, conforme a ação e para onde ele olha.
+func alvo_jogador(acao: Atleta.Acao) -> Vector3:
+	var lado := jogador.lado
+	match acao:
+		Atleta.Acao.MANCHETE, Atleta.Acao.PEIXINHO:
+			if contexto.toques_lado >= 2:
+				return jogador.ponto_mirado(quadra)  # 3º toque: manda para o outro lado
+			return zona_levantador(lado)
+		Atleta.Acao.TOQUE:
+			return _alvo_toque_jogador()
+	return jogador.ponto_mirado(quadra)
+
+
+## Levantamento escolhido pelo olhar: esquerda → ponta esquerda, direita → ponta direita,
+## para trás → bola de fundo; olhando para o outro lado no 3º toque ou no ar perto da rede → passa a bola.
+func _alvo_toque_jogador() -> Vector3:
+	var lado := jogador.lado
+	var frente_rede := 0.0 if lado > 0 else 180.0
+	var rel := wrapf(jogador.yaw - frente_rede, -180.0, 180.0)
+	var no_ar_na_rede := not jogador.no_chao() and absf(jogador.posicao_fisica().z) < 1.5
+	if contexto.toques_lado >= 2 or (no_ar_na_rede and absf(rel) < 50.0):
+		return jogador.ponto_mirado(quadra)
+	var larg := quadra.meia_largura()
+	if rel > 35.0 and rel < 150.0:
+		return Vector3(-(larg - 0.3) * lado, 0, 0.6 * lado)  # esquerda de quem olha a rede
+	if rel < -35.0 and rel > -150.0:
+		return Vector3((larg - 0.3) * lado, 0, 0.6 * lado)
+	if absf(rel) >= 150.0:
+		return Vector3(0, 0, 3.2 * lado)  # bola de fundo (pipe)
+	# Olhando para a rede: levanta para a frente (meio da rede, bola de tempo).
+	return Vector3(0, 0, 0.4 * lado)
+
+
+# ---------------- Pontos ----------------
+
+func _ao_ponto(vencedor: int, motivo: int, descricao: String) -> void:
+	contexto.fase = ContextoJogo.Fase.PONTO
+	var ult := arbitro.ultimo_jogador
+	if motivo == Arbitro.Motivo.BOLA_NO_CHAO_DENTRO and arbitro.ultimo_lado == vencedor:
+		if arbitro.ultimo_tipo == Arbitro.Tipo.ATAQUE:
+			estatisticas.registrar_ponto_ataque(ult)
+		elif arbitro.ultimo_tipo == Arbitro.Tipo.SAQUE:
+			estatisticas.registrar_ace(ult)
+		elif arbitro.ultimo_tipo == Arbitro.Tipo.BLOQUEIO:
+			estatisticas.registrar_ponto_bloqueio(ult)
+	elif arbitro.ultimo_lado != vencedor and ult >= 0:
+		estatisticas.registrar_erro(ult)
+	placar.registrar_ponto(vencedor)
+	placar_mudou.emit(placar.texto_placar())
+	mensagem.emit(descricao, PAUSA_PONTO)
+	_pausa = PAUSA_PONTO
+	_proxima_fase = ContextoJogo.Fase.PREPARANDO_SAQUE
+
+
+func _ao_fim_partida(vencedor: int) -> void:
+	_pausa = 0.0
+	var r := estatisticas.resumo()
+	r["vencedor"] = vencedor
+	r["placar"] = placar.texto_placar()
+	r["id_jogador"] = jogador.id_jogador
+	partida_acabou.emit(r)
+
+
+# ---------------- Visual ----------------
+
+func _process(dt: float) -> void:
+	for a in corpos:
+		var c: CorpoAtleta = corpos[a]
+		c.rotation.y = deg_to_rad(a.yaw)
+		a.pose.olhar_para = bola.fisica.posicao if a.pose.olhar_para == Vector3.ZERO else a.pose.olhar_para
+		c.aplicar_pose(a.pose, dt)

@@ -1,113 +1,116 @@
-## O atleta controlado pelo jogador, em primeira pessoa.
-## Movimento com aceleração e frenagem humanas (sem teleporte), salto com
-## impulsão real e olhar livre. Não usa o motor de física: integra a própria
-## posição no passo fixo, de forma previsível (igual no celular, Web e testes).
+## O atleta do jogador, em primeira pessoa. Herda o deslocamento, o salto e as
+## ações de Atleta; aqui ficam só a câmera (olhos), o olhar pelo dedo e a mira.
 class_name AtletaJogador
-extends Node3D
+extends Atleta
 
-const GRAVIDADE := 9.81
 ## Limites de giro vertical da cabeça (graus).
 const PITCH_MIN := -80.0
 const PITCH_MAX := 80.0
+## Suavização do olhar (quanto maior, mais rápido segue o dedo).
+const SUAVIZACAO_OLHAR := 28.0
 
-@export var atleta: ConfigAtleta
 @export var controles: ConfigControles
 
-## Entrada vinda dos controles touch/teclado (preenchida por fora a cada quadro).
+## Entrada do joystick em relação à câmera: x = direita, y = trás (tela).
 var entrada_mover := Vector2.ZERO
-var pediu_salto := false
-
-## Área onde o atleta pode andar (fica dentro do alambrado).
-var limite_x := 7.0
-var limite_z_min := 0.3
-var limite_z_max := 13.0
-
-var velocidade := Vector3.ZERO
-var no_chao := true
 var olhos: Node3D
+var pitch := -6.0
+## Autojogo (testes/demonstração): um cérebro de bot controla este atleta.
+var controlado_por_bot := false
 
-var _yaw := 0.0
-var _pitch := -4.0
-var _pos_anterior := Vector3.ZERO
-var _pos_atual := Vector3.ZERO
+var _yaw_alvo := 0.0
+var _pitch_alvo := -6.0
 var _fase_passada := 0.0
 
 
 func _ready() -> void:
+	super._ready()
 	olhos = Node3D.new()
 	olhos.name = "Olhos"
 	add_child(olhos)
-	_pos_atual = position
-	_pos_anterior = position
+	_yaw_alvo = yaw
 	_atualizar_olhos(0.0)
 
 
-## Gira a visão (graus) a partir do arrasto do dedo.
+## Gira a visão a partir do arrasto do dedo (pixels).
 func olhar(delta_pixels: Vector2) -> void:
 	var s := controles.sensibilidade
-	_yaw -= delta_pixels.x * s
+	_yaw_alvo -= delta_pixels.x * s
 	var sinal := 1.0 if controles.inverter_y else -1.0
-	_pitch = clampf(_pitch + delta_pixels.y * s * sinal, PITCH_MIN, PITCH_MAX)
+	_pitch_alvo = clampf(_pitch_alvo + delta_pixels.y * s * sinal, PITCH_MIN, PITCH_MAX)
 
 
 func definir_direcao(yaw_graus: float, pitch_graus: float) -> void:
-	_yaw = yaw_graus
-	_pitch = pitch_graus
+	_yaw_alvo = yaw_graus
+	_pitch_alvo = pitch_graus
+	yaw = yaw_graus
+	pitch = pitch_graus
 
 
-func _physics_process(dt: float) -> void:
-	_pos_anterior = _pos_atual
-	_mover_horizontal(dt)
-	_mover_vertical(dt)
-	_pos_atual += velocidade * dt
-	_pos_atual.x = clampf(_pos_atual.x, -limite_x, limite_x)
-	_pos_atual.z = clampf(_pos_atual.z, limite_z_min, limite_z_max)
-	if _pos_atual.y <= 0.0:
-		_pos_atual.y = 0.0
-		velocidade.y = 0.0
-		no_chao = true
+func passo(dt: float) -> void:
+	if controlado_por_bot:
+		_yaw_alvo = yaw
+		super.passo(dt)
+		return
+	# No peixinho e caído o corpo não gira com o dedo (só a cabeça, levemente).
+	if estado != Estado.PEIXINHO and estado != Estado.CAIDO:
+		var d := Vector3(entrada_mover.x, 0.0, entrada_mover.y).limit_length(1.0)
+		direcao_desejada = d.rotated(Vector3.UP, deg_to_rad(yaw))
+	else:
+		direcao_desejada = Vector3.ZERO
+	super.passo(dt)
 
 
-func _process(_delta: float) -> void:
-	# Interpola entre passos fixos para o movimento ficar liso em qualquer fps.
-	var f := Engine.get_physics_interpolation_fraction()
-	position = _pos_anterior.lerp(_pos_atual, f)
-	_atualizar_olhos(_delta)
+func _process(dt: float) -> void:
+	super._process(dt)
+	var k := 1.0 - exp(-SUAVIZACAO_OLHAR * dt)
+	if estado != Estado.PEIXINHO and estado != Estado.CAIDO:
+		yaw = lerpf(yaw, _yaw_alvo, k)
+	pitch = lerpf(pitch, _pitch_alvo, k)
+	_atualizar_olhos(dt)
 
 
-## Aceleração humana: a velocidade se aproxima do alvo aos poucos.
-func _mover_horizontal(dt: float) -> void:
-	var e := entrada_mover.limit_length(1.0)
-	# Frente = -Z local. Velocidade máxima depende da direção (frente/lado/trás).
-	var vmax_z := atleta.vel_max_frente if e.y < 0.0 else atleta.vel_max_tras
-	var local := Vector3(e.x * atleta.vel_max_lateral, 0.0, e.y * vmax_z)
-	var alvo := local.rotated(Vector3.UP, deg_to_rad(_yaw))
-	var atual := Vector3(velocidade.x, 0.0, velocidade.z)
-	if not no_chao:
-		alvo = atual  # no ar não dá para mudar a direção
-	var taxa := atleta.aceleracao if alvo.length() > atual.length() else atleta.frenagem
-	atual = atual.move_toward(alvo, taxa * dt)
-	velocidade.x = atual.x
-	velocidade.z = atual.z
-
-
-func _mover_vertical(dt: float) -> void:
-	if pediu_salto and no_chao:
-		velocidade.y = atleta.velocidade_salto(GRAVIDADE)
-		no_chao = false
-	pediu_salto = false
-	if not no_chao:
-		velocidade.y -= GRAVIDADE * dt
-
-
-func _atualizar_olhos(delta: float) -> void:
+func _atualizar_olhos(dt: float) -> void:
 	var rapidez := Vector2(velocidade.x, velocidade.z).length()
-	if no_chao:
-		_fase_passada += delta * rapidez * 2.2
-	var balanco := sin(_fase_passada * TAU) * atleta.balanco_cabeca * minf(rapidez / 3.0, 1.0)
-	olhos.position = Vector3(0.0, atleta.altura_olhos() + balanco, 0.0)
-	olhos.rotation = Vector3(deg_to_rad(_pitch), deg_to_rad(_yaw), 0.0)
+	var altura := config.altura_olhos()
+	var pitch_extra := 0.0
+	match estado:
+		Estado.CHAO:
+			_fase_passada += dt * rapidez * 2.0
+		Estado.CARREGANDO:
+			altura -= 0.25 * carga  # agachado juntando força
+		Estado.PEIXINHO:
+			altura = lerpf(altura, 0.55, 0.6)
+			pitch_extra = -12.0
+		Estado.CAIDO:
+			altura = lerpf(0.35, config.altura_olhos(), pose.progresso * pose.progresso)
+	var balanco := sin(_fase_passada * TAU) * config.balanco_cabeca * minf(rapidez / 3.0, 1.0)
+	olhos.position = Vector3(0.0, altura + balanco, 0.0)
+	olhos.rotation = Vector3(deg_to_rad(pitch + pitch_extra), deg_to_rad(yaw), 0.0)
+	pose.olhar_para = olhos.global_position - olhos.global_basis.z * 5.0
 
 
-func rapidez_horizontal() -> float:
-	return Vector2(velocidade.x, velocidade.z).length()
+## Ponto no chão para onde o centro da tela aponta (mira de ataque/saque).
+## Se apontar para o céu ou para o próprio lado, devolve um ponto no fundo do adversário.
+func ponto_mirado(quadra: ConfigQuadra) -> Vector3:
+	var origem := olhos.global_position
+	var dir := -olhos.global_basis.z
+	var p := Vector3.ZERO
+	if dir.y < -0.02:
+		p = origem + dir * (origem.y / -dir.y)
+	else:
+		p = origem + Vector3(dir.x, 0.0, dir.z).normalized() * 14.0
+	var fundo := quadra.meio_comprimento()
+	# Mantém do lado adversário (sinal oposto ao meu lado), mas deixa errar para fora.
+	var z_adv := -float(lado)
+	if signf(p.z) != z_adv:
+		p.z = z_adv * 1.0
+	p.z = clampf(p.z, -fundo - 3.0, fundo + 3.0)
+	p.x = clampf(p.x, -quadra.meia_largura() - 3.0, quadra.meia_largura() + 3.0)
+	p.y = 0.0
+	return p
+
+
+## Yaw (graus) para onde a câmera olha — para escolher o levantamento pela direção.
+func yaw_olhar() -> float:
+	return yaw

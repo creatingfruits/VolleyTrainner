@@ -1,0 +1,34 @@
+[gd_resource type="Resource" script_class="ConfigBot" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/bots/config_bot.gd" id="1"]
+
+; Bot iniciante: reage tarde, lê mal, sinais honestos, ataca quase sempre na diagonal, bloqueio simples.
+[resource]
+script = ExtResource("1")
+tempo_reacao = 0.38
+variacao_reacao = 0.08
+erro_leitura = 1.1
+fracao_erro_residual = 0.15
+margem_bola_fora = 0.0
+fator_velocidade = 0.9
+vel_giro = 400.0
+usar_peixinho = false
+peso_levantar_ponta_esquerda = 1.0
+peso_levantar_ponta_direita = 0.4
+peso_diagonal = 1.0
+peso_paralela = 0.25
+peso_largada = 0.1
+peso_explorar_bloqueio = 0.0
+variedade_jogadas = 0.15
+disfarce_sinais = 0.0
+margem_linhas_ataque = 1.3
+carga_salto_ataque = 0.6
+leitura_bloqueio = 0.0
+tempo_olhar_alvo = 0.25
+preferencia_bloqueio = 0
+atraso_bloqueio = 0.2
+erro_tempo_bloqueio = 0.1
+agressividade_saque = 0.1
+chance_saque_viagem = 0.0
+margem_saque = 2.2
+tecnica = 0.65

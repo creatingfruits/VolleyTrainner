@@ -4,47 +4,60 @@ extends CasoTeste
 const DT := 1.0 / 120.0
 
 
-func _novo_atleta() -> AtletaJogador:
-	var a := AtletaJogador.new()
-	a.atleta = ConfigAtleta.new()
-	a.controles = ConfigControles.new()
-	a.limite_z_max = 100.0
-	a.limite_z_min = -100.0
+func _novo_atleta() -> Atleta:
+	var a := Atleta.new()
+	a.config = ConfigAtleta.new()
 	a._ready()
+	a.definir_limites(AABB(Vector3(-100, 0, -100), Vector3(200, 10, 200)))
 	return a
-
-
-func test_salto_atinge_a_impulsao_configurada() -> void:
-	var a := _novo_atleta()
-	a.pediu_salto = true
-	var pico := 0.0
-	for i in 240:
-		a._physics_process(DT)
-		pico = maxf(pico, a._pos_atual.y)
-	verificar_perto(pico, a.atleta.impulsao, 0.02, "altura máxima do salto = impulsão")
-	a.free()
 
 
 func test_aceleracao_humana_sem_teleporte() -> void:
 	var a := _novo_atleta()
-	a.entrada_mover = Vector2(0, -1)  # para frente
+	a.direcao_desejada = Vector3.FORWARD
 	var tempo_ate_max := -1.0
 	for i in 600:
-		a._physics_process(DT)
-		if tempo_ate_max < 0.0 and a.rapidez_horizontal() >= a.atleta.vel_max_frente - 0.01:
+		a.passo(DT)
+		var r := Vector2(a.velocidade.x, a.velocidade.z).length()
+		if tempo_ate_max < 0.0 and r >= a.config.vel_max_frente - 0.01:
 			tempo_ate_max = (i + 1) * DT
-	var esperado := a.atleta.vel_max_frente / a.atleta.aceleracao
-	verificar_perto(tempo_ate_max, esperado, 0.05, "tempo até a velocidade máxima = v/a")
-	verificar(a._pos_atual.z < 0.0 or a._pos_atual.z == a.limite_z_min, "andou para frente (-Z)")
+	verificar_perto(tempo_ate_max, a.config.vel_max_frente / a.config.aceleracao, 0.05,
+		"tempo até a velocidade máxima = v/a")
+	verificar(a.posicao_fisica().z < 0.0, "andou para frente (-Z)")
+	a.free()
+
+
+func test_lateral_e_mais_lento_que_frente() -> void:
+	var a := _novo_atleta()
+	a.direcao_desejada = Vector3.RIGHT
+	for i in 600:
+		a.passo(DT)
+	verificar_perto(a.velocidade.length(), a.config.vel_max_lateral, 0.01, "velocidade lateral máxima")
 	a.free()
 
 
 func test_nao_muda_direcao_no_ar() -> void:
 	var a := _novo_atleta()
-	a.pediu_salto = true
-	a._physics_process(DT)
-	a.entrada_mover = Vector2(1, 0)
+	a.segurando_salto = true
+	a.passo(DT)
+	a.segurando_salto = false
+	a.passo(DT)
+	a.direcao_desejada = Vector3.RIGHT
 	for i in 20:
-		a._physics_process(DT)
+		a.passo(DT)
 	verificar_perto(a.velocidade.x, 0.0, 0.001, "sem controle lateral durante o salto")
+	a.free()
+
+
+func test_peixinho_cai_e_levanta() -> void:
+	var a := _novo_atleta()
+	a.direcao_desejada = Vector3.FORWARD
+	verificar(a.iniciar_acao(Atleta.Acao.PEIXINHO), "pode mergulhar do chão")
+	var caiu := false
+	for i in 400:
+		a.passo(DT)
+		caiu = caiu or a.estado == Atleta.Estado.CAIDO
+	verificar(caiu, "fica caído depois do mergulho")
+	verificar_igual(a.estado, Atleta.Estado.CHAO, "levanta depois do tempo de levantar")
+	verificar(a.posicao_fisica().z < -1.0, "mergulhou para frente mais de 1 m")
 	a.free()

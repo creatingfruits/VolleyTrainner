@@ -27,6 +27,9 @@ jobs:
         with: { version: "${{ env.GODOT_VERSION }}" }
       - name: Rodar testes
         run: godot --headless --path . -s res://tests/run_tests.gd
+      - name: Simular uma partida inteira 4x4 (todos como bots)
+        timeout-minutes: 12
+        run: godot --headless --path . -s res://tools/simular_partida.gd
 
   screenshots:
     runs-on: ubuntu-latest

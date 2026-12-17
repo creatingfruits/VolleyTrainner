@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="ConfigRegras" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/rules/config_regras.gd" id="1"]
+
+; Regras oficiais: sets de 25, melhor de 3 (vence quem fizer 2 sets), tie-break de 15.
+[resource]
+script = ExtResource("1")
+pontos_por_set = 25
+pontos_tie_break = 15
+sets_para_vencer = 2

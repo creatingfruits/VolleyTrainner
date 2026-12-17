@@ -1,0 +1,64 @@
+## Estado compartilhado da partida, lido pelos cérebros dos bots e pelo controle
+## do jogador. Quem escreve é o modo de jogo (Modo4x4); os bots só leem
+## (exceto 'chamada', que o atleta que vai na bola preenche).
+class_name ContextoJogo
+extends RefCounted
+
+enum Papel { LEVANTADOR, PONTA_ESQUERDA, PONTA_DIREITA, LIBERO }
+enum Fase {
+	PREPARANDO_SAQUE,  ## bola morta, atletas indo para as posições de saque/recepção
+	SAQUE,             ## sacador com a bola (lançando/batendo)
+	BOLA_EM_JOGO,      ## rally
+	PONTO,             ## ponto marcado, pausa antes do próximo saque
+}
+
+var quadra: ConfigQuadra
+var regras: ConfigRegras
+var fisica: FisicaBola
+var fase: Fase = Fase.PREPARANDO_SAQUE
+## Todos os atletas em quadra (os dois times).
+var atletas: Array[Atleta] = []
+## id_jogador -> Papel
+var papeis := {}
+## Lado que sacou o rally atual e o atleta sacador.
+var lado_sacador := 1
+var sacador: Atleta
+## Lado que está com a bola agora (último a tocar ou o campo onde ela está) e toques desse lado.
+var lado_posse := 1
+var toques_lado := 0
+## Último atleta que tocou na bola (null no começo do rally).
+var ultimo_toque: Atleta
+var tipo_ultimo_toque: Atleta.Acao = Atleta.Acao.NENHUMA
+## Qualidade do último contato (0–1) — o levantador usa a do passe (A/B/C).
+var qualidade_ultimo_toque := 0.0
+## Previsão de onde/quando a bola cai (atualizada pelo modo a cada contato).
+var previsao_ponto := Vector3.ZERO
+var previsao_tempo := 0.0
+## Atleta que "chamou" a bola ("minha!"). Os outros do time saem da frente.
+var chamada: Atleta
+## Tempo do jogo (s), para tempos de reação.
+var tempo := 0.0
+
+
+func atletas_do_lado(lado: int) -> Array[Atleta]:
+	var r: Array[Atleta] = []
+	for a in atletas:
+		if a.lado == lado:
+			r.append(a)
+	return r
+
+
+func papel(a: Atleta) -> Papel:
+	return papeis.get(a.id_jogador, Papel.LIBERO)
+
+
+func atleta_com_papel(lado: int, p: Papel) -> Atleta:
+	for a in atletas:
+		if a.lado == lado and papel(a) == p:
+			return a
+	return null
+
+
+## Lado da quadra em que um ponto (mundo) está: 1 (z>0) ou -1.
+static func lado_do_ponto(p: Vector3) -> int:
+	return 1 if p.z >= 0.0 else -1

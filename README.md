@@ -17,14 +17,20 @@ Foco em leitura de jogada, timing e decisão, com física, medidas e tempos do v
    toque em **Configurações** → ative **Permitir desta fonte** (para o navegador ou gerenciador de arquivos) → volte e toque em **Instalar**.
 4. Para atualizar, baixe o APK novo e instale por cima (os dados são mantidos).
 
-## Controles (Treino Livre — v0.2)
+## Controles (Partida 4x4 — v0.3)
 | Ação | Celular | PC (depuração) |
 |---|---|---|
-| Andar | Arraste o dedo na metade esquerda da tela (joystick aparece onde você tocar) | W A S D |
-| Olhar | Arraste o dedo na metade direita | Arrastar com o mouse |
-| Saltar | Botão **SALTAR** | Espaço |
-| Pedir lançamento | Botão **LANÇAR** | E |
-| Trocar tipo (por baixo, flutuante, viagem, ataque) | Botão **TIPO** | Q |
+| Andar | Arraste o dedo na metade esquerda (o joystick aparece onde você tocar) | W A S D |
+| Olhar / mirar | Arraste o dedo na metade direita (a mira no centro da tela é para onde a bola vai) | Arrastar com o mouse |
+| Saltar | **Segure SALTAR** para carregar (anel branco) e solte. Correr antes (passada) faz pular mais alto | Espaço |
+| Manchete (recepção/defesa) | **MANCHETE** — a bola vai para o levantador; fique de frente para onde quer mandar | J |
+| Toque (levantamento) | **TOQUE** — olhe para a esquerda/direita/trás para escolher o atacante; no ar perto da rede vira largada | K |
+| Ataque / bloqueio | **ATAQUE** no ar: com passada = ataque na mira; parado perto da rede = bloqueio | L |
+| Saque | **SACAR**: 1º toque lança a bola, 2º bate (salte entre os dois para saque viagem) | L |
+| Peixinho | **PEIXINHO** na direção do joystick | Shift |
+| Chamar a bola | **MINHA!** | C |
+
+O botão que pisca é a sugestão do momento (para aprender os comandos).
 
 ## Como o projeto é construído
 Tudo roda no GitHub Actions (`.github/workflows/build.yml`) a cada push na `main`:

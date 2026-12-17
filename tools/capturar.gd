@@ -2,16 +2,11 @@
 ## Uso: godot --path . --rendering-driver opengl3 -s res://tools/capturar.gd -- <pasta_saida>
 extends SceneTree
 
-## Cena -> nome do arquivo. Novas cenas entram aqui.
-const CENAS := {
-	"res://scenes/main.tscn": "01_titulo",
-	"res://scenes/jogo.tscn": "02_jogo",
-	"res://scenes/teste_cenario.tscn": "05_cenario_fundo",
-}
-## Cenas em que também se tira uma foto com a bola no ar (lançamento de teste).
-const COM_BOLA := {"res://scenes/jogo.tscn": ["03_flutuante", "04_ataque"]}
-
 const QUADROS_DE_ESPERA := 30
+## Momentos da partida (tempo do jogo, s) e câmera: "1p" = visão do jogador, "cima" = vista geral.
+const MOMENTOS := [[1.2, "1p", "02_partida_inicio"], [3.6, "1p", "03_saque"],
+	[5.0, "cima", "04_rally_cima"], [6.2, "1p", "05_rally"], [8.0, "cima", "06_rally_cima"],
+	[11.0, "1p", "07_mais_tarde"]]
 
 
 func _initialize() -> void:
@@ -22,34 +17,46 @@ func _capturar_todas() -> void:
 	var args := OS.get_cmdline_user_args()
 	var saida: String = args[0] if args.size() > 0 else "user://screenshots"
 	DirAccess.make_dir_recursive_absolute(saida)
-	for caminho in CENAS:
-		var cena: Node = load(caminho).instantiate()
-		root.add_child(cena)
-		for i in QUADROS_DE_ESPERA:
-			await process_frame
-		var img := root.get_texture().get_image()
-		var arquivo := "%s/%s.png" % [saida, CENAS[caminho]]
-		img.save_png(arquivo)
-		print("screenshot: ", arquivo)
-		for nome in COM_BOLA.get(caminho, []):
-			await _foto_com_bola(cena, nome, saida)
-		cena.queue_free()
-		await process_frame
+	await _foto_cena("res://scenes/main.tscn", saida + "/01_menu.png")
+	await _fotos_partida(saida)
 	quit(0)
 
 
-func _foto_com_bola(cena: Node, nome: String, saida: String) -> void:
-	var treino: TreinoLivre = cena.treino
-	treino.tipo = TreinoLivre.Tipo.ATAQUE if nome.ends_with("ataque") else TreinoLivre.Tipo.FLUTUANTE
-	treino.pedir_lancamento()
-	# Espera pelo tempo de voo da própria simulação (independe do fps do xvfb).
-	var voo := 0.35 if nome.ends_with("ataque") else 0.75
-	var limite := 2000
-	while limite > 0 and not (treino.bola.ativa and treino.bola.fisica.tempo >= voo):
-		limite -= 1
+func _foto_cena(caminho: String, arquivo: String) -> void:
+	var cena: Node = load(caminho).instantiate()
+	root.add_child(cena)
+	for i in QUADROS_DE_ESPERA:
 		await process_frame
-	var arquivo := "%s/%s.png" % [saida, nome]
+	_salvar(arquivo)
+	cena.queue_free()
+	await process_frame
+
+
+func _fotos_partida(saida: String) -> void:
+	Engine.max_physics_steps_per_frame = 24  # no xvfb o fps é baixo: a física não pode atrasar
+	var cena: Node = load("res://scenes/jogo.tscn").instantiate()
+	root.add_child(cena)
+	var modo: Modo4x4 = cena.modo
+	var camera_cima := Node3D.new()
+	cena.pipeline.raiz_mundo().add_child(camera_cima)
+	camera_cima.position = Vector3(11, 9, 9)
+	camera_cima.look_at(Vector3(0, 0, 0))
+	for m in MOMENTOS:
+		var limite := 5000
+		while modo.tempo < m[0] and limite > 0:
+			limite -= 1
+			await process_frame
+		if m[1] == "cima":
+			cena.pipeline.seguir(camera_cima, 60.0)
+		else:
+			cena.pipeline.seguir(cena.jogador.olhos, 75.0)
+		await process_frame
+		await process_frame
+		_salvar("%s/%s.png" % [saida, m[2]])
+	cena.queue_free()
+	await process_frame
+
+
+func _salvar(arquivo: String) -> void:
 	root.get_texture().get_image().save_png(arquivo)
 	print("screenshot: ", arquivo)
-	for i in 200:
-		await process_frame

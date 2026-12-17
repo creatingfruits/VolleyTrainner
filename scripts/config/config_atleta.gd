@@ -13,13 +13,43 @@ extends Resource
 
 @export_group("Deslocamento")
 ## Velocidade máxima de corrida para frente (amador ~5–6 m/s em distâncias curtas).
-@export var vel_max_frente := 5.5
-## Deslocamento lateral/para trás é mais lento.
-@export var vel_max_lateral := 3.8
-@export var vel_max_tras := 3.2
-## Aceleração e frenagem humanas (m/s²).
-@export var aceleracao := 4.5
-@export var frenagem := 9.0
+@export var vel_max_frente := 6.0
+## Deslocamento lateral (passo cruzado/shuffle) e para trás é mais lento.
+@export var vel_max_lateral := 4.2
+@export var vel_max_tras := 3.6
+## Aceleração e frenagem nos primeiros passos de um atleta (m/s²).
+## Saídas curtas no vôlei: ~6–8 m/s²; frenagem é mais forte que a aceleração.
+@export var aceleracao := 7.5
+@export var frenagem := 14.0
+## Agachado carregando o salto o atleta quase não anda.
+@export var fator_vel_carregando := 0.35
+
+@export_group("Salto")
+## Segurar o botão carrega o salto até este tempo (s).
+@export var tempo_carga_max := 0.40
+## Um toque rápido no botão dá esta fração da impulsão máxima.
+@export_range(0.3, 1.0, 0.01) var carga_minima := 0.55
+## Passada: correr antes de saltar soma até esta fração na impulsão (salto de ataque).
+@export_range(0.0, 0.5, 0.01) var bonus_passada := 0.22
+## Quanto da velocidade horizontal continua no ar (o "voo" da passada).
+@export_range(0.0, 1.0, 0.01) var conserva_horizontal_salto := 0.45
+
+@export_group("Peixinho")
+## Velocidade do mergulho (m/s) e altura do pulo baixo.
+@export var vel_peixinho := 4.5
+@export var subida_peixinho := 1.6
+## Alcance extra dos braços esticados no mergulho (m).
+@export var alcance_extra_peixinho := 0.9
+## Tempo deitado/levantando depois do mergulho (s).
+@export var tempo_levantar := 0.85
+
+@export_group("Técnica")
+## 0–1: quanto o contato erra pouco (afeta a dispersão da bola).
+@export_range(0.0, 1.0, 0.01) var tecnica := 0.75
+## Velocidade de ataque máxima com contato perfeito (km/h).
+@export var ataque_kmh_max := 72.0
+@export var saque_kmh_max := 62.0
+@export var destro := true
 
 @export_group("Câmera")
 ## Balanço leve da cabeça ao correr (0 desliga).

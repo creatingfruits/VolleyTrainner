@@ -33,11 +33,33 @@ func _ready() -> void:
 func lancar(pos: Vector3, vel: Vector3, giro := Vector3.ZERO, semente := 0) -> void:
 	fisica.lancar(pos, vel, giro, semente)
 	_pos_anterior = pos
+	_segurada = false
 	ativa = true
 	visible = true
 
 
+## Se false, quem avança a física é o modo de jogo (chamando avancar()).
+var passo_automatico := true
+var _segurada := false
+
+
 func _physics_process(dt: float) -> void:
+	if passo_automatico:
+		avancar(dt)
+
+
+## Mostra a bola parada numa posição (na mão do sacador), sem física.
+func segurar(pos: Vector3) -> void:
+	ativa = false
+	_segurada = true
+	visible = true
+	fisica.posicao = pos
+	_pos_anterior = pos
+	_malha.global_position = pos
+	_sombra.global_position = Vector3(pos.x, 0.012, pos.z)
+
+
+func avancar(dt: float) -> void:
 	if not ativa:
 		return
 	_pos_anterior = fisica.posicao
@@ -47,7 +69,18 @@ func _physics_process(dt: float) -> void:
 		fisica.giro.length() * dt).orthonormalized()
 
 
+## Avisa que a física foi relançada por fora (contato): evita "pulo" na interpolação.
+func relancada() -> void:
+	ativa = true
+	_segurada = false
+	visible = true
+
+
 func _process(_delta: float) -> void:
+	if _segurada:
+		_malha.global_position = fisica.posicao
+		_sombra.global_position = Vector3(fisica.posicao.x, 0.012, fisica.posicao.z)
+		return
 	if not ativa:
 		return
 	var f := Engine.get_physics_interpolation_fraction()
@@ -64,6 +97,7 @@ func _process(_delta: float) -> void:
 
 func recolher() -> void:
 	ativa = false
+	_segurada = false
 	visible = false
 
 

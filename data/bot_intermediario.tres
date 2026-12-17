@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="ConfigBot" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/bots/config_bot.gd" id="1"]
+
+; Bot intermediário: reação e leitura médias, mistura direções, bloqueio duplo às vezes.
+[resource]
+script = ExtResource("1")
+tempo_reacao = 0.28
+variacao_reacao = 0.05
+erro_leitura = 0.9
+fracao_erro_residual = 0.12
+peso_diagonal = 1.0
+peso_paralela = 0.6
+peso_largada = 0.2
+peso_explorar_bloqueio = 0.1
+variedade_jogadas = 0.45
+disfarce_sinais = 0.3
+leitura_bloqueio = 0.4
+preferencia_bloqueio = 2
+chance_bloqueio_duplo = 0.4
+atraso_bloqueio = 0.12
+erro_tempo_bloqueio = 0.06
+agressividade_saque = 0.4
+chance_saque_viagem = 0.1
+tecnica = 0.75

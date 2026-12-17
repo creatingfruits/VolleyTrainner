@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="ConfigRegras" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/rules/config_regras.gd" id="1"]
+
+; Modo 4x4 (treino rápido): 1 set de 15 pontos, vantagem de 2. Demais regras oficiais.
+[resource]
+script = ExtResource("1")
+pontos_por_set = 15
+pontos_tie_break = 15
+sets_para_vencer = 1

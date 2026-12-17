@@ -1,0 +1,140 @@
+[gd_scene load_steps=15 format=3]
+
+[ext_resource type="Script" path="res://scripts/cenario/construtor_cenario.gd" id="1"]
+[ext_resource type="Resource" path="res://data/quadra_oficial.tres" id="2"]
+[ext_resource type="Resource" path="res://data/config_cenario.tres" id="3"]
+[ext_resource type="Script" path="res://scripts/atleta/corpo_atleta.gd" id="4"]
+[ext_resource type="Script" path="res://scripts/config/config_atleta.gd" id="5"]
+[ext_resource type="Script" path="res://scripts/atleta/aparencia_atleta.gd" id="6"]
+
+[sub_resource type="Resource" id="cfg0"]
+script = ExtResource("5")
+altura = 1.95
+impulsao = 0.6
+
+[sub_resource type="Resource" id="ap0"]
+script = ExtResource("6")
+numero = 12
+cor_camiseta = Color(0.173, 0.227, 0.369, 1)
+cor_detalhe = Color(0.851, 0.706, 0.353, 1)
+cor_short = Color(0.114, 0.141, 0.251, 1)
+cor_pele = Color(0.553, 0.353, 0.231, 1)
+cor_cabelo = Color(0.102, 0.078, 0.078, 1)
+estilo_cabelo = 1
+meias_longas = false
+
+[sub_resource type="Resource" id="cfg1"]
+script = ExtResource("5")
+altura = 1.84
+impulsao = 0.7
+
+[sub_resource type="Resource" id="ap1"]
+script = ExtResource("6")
+numero = 7
+cor_camiseta = Color(0.173, 0.227, 0.369, 1)
+cor_detalhe = Color(0.851, 0.706, 0.353, 1)
+cor_short = Color(0.114, 0.141, 0.251, 1)
+cor_pele = Color(0.886, 0.722, 0.588, 1)
+cor_cabelo = Color(0.353, 0.227, 0.133, 1)
+estilo_cabelo = 0
+meias_longas = true
+
+[sub_resource type="Resource" id="cfg2"]
+script = ExtResource("5")
+altura = 1.72
+impulsao = 0.5
+
+[sub_resource type="Resource" id="ap2"]
+script = ExtResource("6")
+numero = 4
+cor_camiseta = Color(0.173, 0.227, 0.369, 1)
+cor_detalhe = Color(0.851, 0.706, 0.353, 1)
+cor_short = Color(0.114, 0.141, 0.251, 1)
+cor_pele = Color(0.788, 0.604, 0.486, 1)
+cor_cabelo = Color(0.165, 0.133, 0.125, 1)
+estilo_cabelo = 2
+meias_longas = false
+
+[sub_resource type="Resource" id="cfg3"]
+script = ExtResource("5")
+altura = 1.65
+impulsao = 0.45
+
+[sub_resource type="Resource" id="ap3"]
+script = ExtResource("6")
+numero = 9
+cor_camiseta = Color(0.655, 0.678, 0.741, 1)
+cor_detalhe = Color(0.173, 0.227, 0.369, 1)
+cor_short = Color(0.357, 0.384, 0.455, 1)
+cor_pele = Color(0.941, 0.784, 0.659, 1)
+cor_cabelo = Color(0.541, 0.294, 0.165, 1)
+estilo_cabelo = 3
+meias_longas = false
+
+[sub_resource type="Resource" id="cfg4"]
+script = ExtResource("5")
+altura = 1.9
+impulsao = 0.55
+
+[sub_resource type="Resource" id="ap4"]
+script = ExtResource("6")
+numero = 15
+cor_camiseta = Color(0.655, 0.678, 0.741, 1)
+cor_detalhe = Color(0.173, 0.227, 0.369, 1)
+cor_short = Color(0.357, 0.384, 0.455, 1)
+cor_pele = Color(0.420, 0.267, 0.188, 1)
+cor_cabelo = Color(0.082, 0.071, 0.071, 1)
+estilo_cabelo = 4
+meias_longas = true
+
+[node name="TesteAtletas" type="Node3D"]
+
+[node name="Cenario" type="Node3D" parent="."]
+script = ExtResource("1")
+quadra = ExtResource("2")
+cenario = ExtResource("3")
+
+[node name="Azul1" type="Node3D" parent="."]
+transform = Transform3D(-1.00000, 0, -0.00000, 0, 1, 0, 0.00000, 0, -1.00000, -1.0, 0.55, -0.5)
+script = ExtResource("4")
+atleta = SubResource("cfg0")
+aparencia = SubResource("ap0")
+previa = true
+previa_estado = 7
+previa_olhar = Vector3(0, 2.5, 0)
+
+[node name="Azul2" type="Node3D" parent="."]
+transform = Transform3D(-1.00000, 0, -0.00000, 0, 1, 0, 0.00000, 0, -1.00000, 1.8, 0.7, -2.4)
+script = ExtResource("4")
+atleta = SubResource("cfg1")
+aparencia = SubResource("ap1")
+previa = true
+previa_estado = 5
+previa_olhar = Vector3(0, 2.5, 0)
+
+[node name="Azul3" type="Node3D" parent="."]
+transform = Transform3D(-1.00000, 0, -0.00000, 0, 1, 0, 0.00000, 0, -1.00000, -2.6, 0.0, -6.0)
+script = ExtResource("4")
+atleta = SubResource("cfg2")
+aparencia = SubResource("ap2")
+previa = true
+previa_estado = 8
+previa_olhar = Vector3(0, 2.5, 0)
+
+[node name="Cinza1" type="Node3D" parent="."]
+transform = Transform3D(1.00000, 0, -0.00000, 0, 1, 0, 0.00000, 0, 1.00000, 2.3, 0.0, 4.2)
+script = ExtResource("4")
+atleta = SubResource("cfg3")
+aparencia = SubResource("ap3")
+previa = true
+previa_estado = 0
+previa_olhar = Vector3(0, 2.5, 0)
+
+[node name="Cinza2" type="Node3D" parent="."]
+transform = Transform3D(1.00000, 0, -0.00000, 0, 1, 0, 0.00000, 0, 1.00000, -2.2, 0.0, 3.2)
+script = ExtResource("4")
+atleta = SubResource("cfg4")
+aparencia = SubResource("ap4")
+previa = true
+previa_estado = 13
+previa_olhar = Vector3(0, 2.5, 0)
