@@ -20,6 +20,7 @@ enum Estado {
 	PEIXINHO,          ## mergulho/peixinho (progresso 0–1: voo e chegada ao chão)
 	CAIDO,             ## no chão depois do peixinho, levantando
 	COMEMORAR,         ## comemoração de ponto
+	LAMENTAR,          ## lamento (ponto perdido): cabeça baixa, ombros caídos
 }
 
 ## Dados de uma pose. Reaproveitado a cada quadro (sem alocar).

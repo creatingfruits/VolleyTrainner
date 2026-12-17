@@ -110,11 +110,18 @@ func aplicar_pose(pose: Pose, dt: float) -> void:
 			alvo = [Vector3(-0.3, -0.55, -0.2), Vector3(0.3, -0.55, -0.2)]
 		Pose.Estado.MANCHETE:
 			antebraco = 1.0
-			alvo = [Vector3(-0.04, -0.19, -0.44), Vector3(0.04, -0.19, -0.44)]
+			# Plataforma: começa baixa e aberta, une as mãos e sobe com o impulso das pernas; afunda ao absorver.
+			var une := smoothstep(0.0, 0.3, p)
+			var sobe := smoothstep(0.1, 0.5, p) - 0.4 * smoothstep(0.65, 1.0, p)
+			var sep := lerpf(0.14, 0.04, une)
+			alvo = [Vector3(-sep, -0.3 + 0.11 * sobe, -0.4 - 0.04 * sobe), Vector3(sep, -0.3 + 0.11 * sobe, -0.4 - 0.04 * sobe)]
 			cot = [Vector3(-0.45, -0.6, 0.65).normalized(), Vector3(0.45, -0.6, 0.65).normalized()]
 		Pose.Estado.TOQUE:
 			antebraco = 1.0
-			alvo = [Vector3(-0.075, 0.19, -0.38), Vector3(0.075, 0.19, -0.38)]
+			# Mãos sobem em triângulo e estendem para a bola; no fim seguem para cima/frente.
+			var ext := smoothstep(0.1, 0.5, p)
+			var sep_t := lerpf(0.11, 0.075, smoothstep(0.0, 0.3, p))
+			alvo = [Vector3(-sep_t, 0.12 + 0.09 * ext, -0.34 - 0.06 * ext), Vector3(sep_t, 0.12 + 0.09 * ext, -0.34 - 0.06 * ext)]
 			cot = [Vector3(-0.6, -0.75, 0.35).normalized(), Vector3(0.6, -0.75, 0.35).normalized()]
 		Pose.Estado.SALTO_BLOQUEIO:
 			antebraco = 1.0
@@ -151,6 +158,8 @@ func aplicar_pose(pose: Pose, dt: float) -> void:
 			cot = [Vector3(-0.3, -0.5, 0.8).normalized(), Vector3(0.3, -0.5, 0.8).normalized()]
 		Pose.Estado.CAIDO:
 			alvo = [Vector3(-0.25, -0.42, -0.35), Vector3(0.25, -0.42, -0.35)]
+		Pose.Estado.LAMENTAR:
+			alvo = [Vector3(-0.24, -0.5 + sin(_tempo * 1.2) * 0.01, -0.25), Vector3(0.24, -0.5 + sin(_tempo * 1.2) * 0.01, -0.25)]
 		Pose.Estado.COMEMORAR:
 			antebraco = 1.0
 			var pulo := absf(sin(_tempo * 7.0)) * 0.04

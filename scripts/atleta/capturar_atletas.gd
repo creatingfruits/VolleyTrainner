@@ -97,14 +97,14 @@ func _capturar() -> void:
 
 	# 4) Saques e comemoração, 3/4 de frente.
 	var saq := [[E.SAQUE_LANCAMENTO, 0.6], [E.SAQUE_BATIDA, 0.3], [E.SAQUE_POR_BAIXO, 0.5],
-		[E.CORRENDO, 0.0], [E.COMEMORAR, 0.0]]
+		[E.LAMENTAR, 0.0], [E.COMEMORAR, 0.0]]
 	for i in saq.size():
 		var c := _corpo(nomes[i])
 		c.position = Vector3(-2.8 + i * 1.4, 0, 2.0)
 		c.rotation = Vector3(0, PI * 0.8, 0)
 		c.previa_estado = saq[i][0]
 		c.previa_progresso = saq[i][1]
-		c.previa_velocidade = Vector3(0, 0, -5.0) if saq[i][0] == E.CORRENDO else Vector3.ZERO
+		c.previa_velocidade = Vector3.ZERO
 		c.previa_olhar = c.position + Vector3(0, 3.0, 2.0)
 	_camera(Vector3(0.8, 1.3, 5.8), Vector3(0, 1.0, 2.0))
 	await _foto("4_saques", grafico)

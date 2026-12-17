@@ -11,6 +11,17 @@ uniform vec4 cor_tracos : source_color = vec4(0.09, 0.09, 0.14, 1.0);
 uniform vec4 cor_bochecha : source_color = vec4(0.95, 0.5, 0.5, 1.0);
 // Altura dos olhos na tela do rosto (unidades do raio da cabeça).
 uniform float y_olhos = 0.24;
+// Expressão (mudam em tempo de execução): abertura do olho, deslocamento da pupila (-1..1),
+// inclinação e altura das sobrancelhas (+ = bravo/concentrado), curva da boca (+ sorriso),
+// abertura e largura da boca, olho feliz (arco ^).
+uniform float olho_abre = 1.0;
+uniform vec2 olhar = vec2(0.0);
+uniform float sobr_incl = 0.1;
+uniform float sobr_alt = 0.0;
+uniform float boca_curva = 0.35;
+uniform float boca_aberta = 0.0;
+uniform float boca_larg = 1.0;
+uniform float olho_feliz = 0.0;
 // Número: centro (y) e altura do dígito na frente e nas costas (unidades da tela do tronco).
 uniform vec2 numero_frente = vec2(0.30, 0.62);
 uniform vec2 numero_costas = vec2(0.10, 1.05);
@@ -68,20 +79,38 @@ float numero_camisa(vec2 p, vec2 centro_alt) {
 
 vec3 rosto(vec2 p, vec3 pele) {
 	vec3 c = pele;
-	// Bochechas rosadas suaves.
+	// Bochechas rosadas suaves (mais fortes quando feliz).
 	vec2 pb = vec2(abs(p.x) - 0.5, p.y - (y_olhos - 0.27));
-	c = mix(c, cor_bochecha.rgb, 0.35 * step(length(pb / vec2(1.0, 0.7)), 0.12));
-	// Olhos ovais grandes.
-	vec2 po = vec2(abs(p.x) - 0.33, p.y - y_olhos);
-	float olho = step(length(po / vec2(0.125, 0.19)), 1.0);
-	// Sobrancelhas grossas, levemente inclinadas.
-	vec2 ps = vec2(abs(p.x) - 0.35, p.y - (y_olhos + 0.27) + (abs(p.x) - 0.35) * 0.25);
+	c = mix(c, cor_bochecha.rgb, (0.35 + 0.3 * olho_feliz) * step(length(pb / vec2(1.0, 0.7)), 0.12));
+	// Olhos: contorno escuro, branco do olho e pupila que desliza para onde o atleta olha.
+	float lado = p.x < 0.0 ? -1.0 : 1.0;
+	vec2 po = vec2(p.x - lado * 0.33, p.y - y_olhos);
+	float abre = max(olho_abre, 0.06);
+	vec2 raio = vec2(0.125, 0.19 * abre);
+	float contorno = step(length(po / (raio * 1.22)), 1.0);
+	float branco = step(length(po / raio), 1.0);
+	vec2 pp = po - vec2(olhar.x * 0.045, olhar.y * 0.05 * abre);
+	float pupila = step(length(pp / vec2(0.085, max(0.15 * abre, 0.03))), 1.0);
+	// Olho feliz: arco ^ (só a metade de cima de um anel).
+	float arco = step(abs(length(po / vec2(0.125, 0.12)) - 1.0), 0.28) * step(-0.02, po.y);
+	vec3 col = c;
+	col = mix(col, cor_tracos.rgb, mix(contorno, arco, step(0.5, olho_feliz)));
+	col = mix(col, vec3(0.97), branco * (1.0 - step(0.5, olho_feliz)) * step(0.28, abre));
+	col = mix(col, cor_tracos.rgb, pupila * (1.0 - step(0.5, olho_feliz)));
+	// Sobrancelhas grossas: + sobr_incl = ponta de dentro mais baixa (bravo), - = triste.
+	float t = abs(p.x) - 0.35;
+	vec2 ps = vec2(t, p.y - (y_olhos + 0.27 + sobr_alt * 0.1) - t * (0.05 + 0.8 * sobr_incl) + 0.0);
 	float sobr = caixa(ps, vec2(0.0), vec2(0.14, 0.05));
-	// Boca: sorriso em arco.
-	vec2 pm = p - vec2(0.0, y_olhos - 0.22);
-	float dm = length(pm);
-	float boca = step(abs(dm - 0.17), 0.05) * step(pm.y, -0.07) * step(abs(pm.x), 0.16);
-	return mix(c, cor_tracos.rgb, clamp(olho + sobr + boca, 0.0, 1.0));
+	// Boca: linha curva (sorriso/careta) + elipse escura quando aberta.
+	vec2 pm = p - vec2(0.0, y_olhos - 0.12);
+	float w = 0.16 * boca_larg;
+	float xn = clamp(pm.x / w, -1.0, 1.0);
+	float yc = -boca_curva * 0.05 + boca_curva * 0.10 * xn * xn;
+	float linha = step(abs(pm.y - yc), 0.04) * step(abs(pm.x), w);
+	vec2 rb = vec2(max(w * 0.9, 0.05), 0.02 + 0.09 * boca_aberta);
+	float aberta = step(length((pm - vec2(0.0, yc * 0.5 - 0.02 * boca_aberta)) / rb), 1.0) * step(0.05, boca_aberta);
+	col = mix(col, cor_tracos.rgb, clamp(sobr + linha * (1.0 - aberta) + aberta, 0.0, 1.0));
+	return col;
 }
 
 void fragment() {
