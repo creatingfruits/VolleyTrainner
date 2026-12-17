@@ -1,0 +1,123 @@
+# Automação completa: testes, screenshots, APK Android, versão Web,
+# Release com o APK e publicação no GitHub Pages.
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: "4.8"
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/godot
+        with: { version: "${{ env.GODOT_VERSION }}" }
+      - name: Rodar testes
+        run: godot --headless --path . -s res://tests/run_tests.gd
+
+  screenshots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar xvfb e Mesa (renderização por software)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri mesa-utils >/dev/null
+      - uses: ./.github/actions/godot
+        with: { version: "${{ env.GODOT_VERSION }}" }
+      - name: Capturar cenas
+        env: { LIBGL_ALWAYS_SOFTWARE: "1" }
+        run: xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver opengl3 -s res://tools/capturar.gd -- "$PWD/build/screenshots"
+      - uses: actions/upload-artifact@v4
+        with: { name: screenshots, path: build/screenshots }
+
+  android:
+    needs: testes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: ./.github/actions/godot
+        with: { version: "${{ env.GODOT_VERSION }}", templates: "true" }
+      - name: Configurar SDK Android e versão
+        run: |
+          VERSAO=$(cat VERSION)
+          f=~/.config/godot/editor_settings-${GODOT_VERSION}.tres
+          mkdir -p "$(dirname "$f")"
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > "$f"
+          # Código de versão cresce a cada build: o celular aceita atualizar por cima.
+          sed -i "s/^version\/code=.*/version\/code=${{ github.run_number }}/; s/^version\/name=.*/version\/name=\"$VERSAO\"/" export_presets.cfg
+      - name: Exportar APK
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ github.workspace }}/ci/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        run: |
+          mkdir -p build/android
+          godot --headless --path . --export-debug Android build/android/VolleyTrainner.apk
+          test -s build/android/VolleyTrainner.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: build/android/VolleyTrainner.apk }
+
+  web:
+    needs: testes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/godot
+        with: { version: "${{ env.GODOT_VERSION }}", templates: "true" }
+      - name: Exportar Web
+        run: |
+          mkdir -p build/web
+          godot --headless --path . --export-release Web build/web/index.html
+          test -s build/web/index.pck
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: build/web }
+
+  release:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [android, screenshots]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: dl }
+      - name: Publicar Release (cria ou atualiza a versão do arquivo VERSION)
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          TAG="v$(cat VERSION)"
+          cp dl/apk/VolleyTrainner.apk "VolleyTrainner-$TAG.apk"
+          NOTAS="Build ${{ github.run_number }} — commit ${GITHUB_SHA::7}. Baixe o arquivo .apk abaixo no celular."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes "$NOTAS"
+          else
+            gh release create "$TAG" --title "VolleyTrainner $TAG" --notes "$NOTAS" --target "$GITHUB_SHA"
+          fi
+          gh release upload "$TAG" "VolleyTrainner-$TAG.apk" dl/screenshots/*.png --clobber
+
+  pages:
+    # Só liga depois que o repositório for público e o Pages estiver ativado
+    # (variável PAGES_ATIVO=true em Settings > Variables).
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.PAGES_ATIVO == 'true'
+    needs: web
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

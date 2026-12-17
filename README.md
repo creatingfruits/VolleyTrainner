@@ -1,0 +1,35 @@
+# VolleyTrainner
+
+Simulador de treino de vôlei 3D em primeira pessoa, para Android e navegador.
+Foco em leitura de jogada, timing e decisão, com física, medidas e tempos do vôlei real.
+
+## Jogar
+
+| Onde | Link |
+|---|---|
+| **Navegador (celular ou PC)** | https://creatingfruits.github.io/VolleyTrainner/ (funciona depois que o repositório ficar público) |
+| **APK Android** | Página de Releases: https://github.com/creatingfruits/VolleyTrainner/releases/latest |
+
+### Instalar o APK no celular
+1. Abra o link de **Releases** acima no navegador do celular.
+2. Em **Assets**, toque em `VolleyTrainner-vX.Y.Z.apk` para baixar.
+3. Abra o arquivo baixado. Na primeira vez, o Android avisa sobre "fontes desconhecidas":
+   toque em **Configurações** → ative **Permitir desta fonte** (para o navegador ou gerenciador de arquivos) → volte e toque em **Instalar**.
+4. Para atualizar, baixe o APK novo e instale por cima (os dados são mantidos).
+
+## Como o projeto é construído
+Tudo roda no GitHub Actions (`.github/workflows/build.yml`) a cada push na `main`:
+testes automáticos → screenshots (renderização por software) → APK Android + versão Web →
+Release com o APK e as screenshots → GitHub Pages.
+
+- Motor: Godot 4.8, GDScript, renderer Compatibility.
+- Testes: `tests/test_*.gd` (executor próprio em `tests/run_tests.gd`).
+- `ci/debug.keystore` é a chave **de depuração** padrão do Android (senha pública `android`).
+  Ela só assina APKs de teste e fica no repositório para que cada APK novo instale por cima do anterior.
+
+## Pastas
+`scenes/` cenas · `scripts/` lógica (`bots/`, `modes/`, `rules/`) · `shaders/` · `ui/` · `data/` configurações (.tres) ·
+`tests/` · `tools/` utilitários de CI · `referencias/` imagens de referência visual.
+
+## Créditos de assets
+Nenhum asset externo até agora; tudo é gerado por código.

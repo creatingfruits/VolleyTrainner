@@ -1,0 +1,44 @@
+name: Instalar Godot
+description: Baixa o Godot (com cache) e, opcionalmente, os modelos de exportação.
+inputs:
+  version:
+    description: Versão do Godot (ex.: 4.8)
+    required: true
+  templates:
+    description: "true para baixar os modelos de exportação (Android/Web)"
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v4
+      id: cache-godot
+      with:
+        path: ~/godot-bin
+        key: godot-${{ inputs.version }}
+    - name: Baixar Godot
+      if: steps.cache-godot.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        mkdir -p ~/godot-bin && cd ~/godot-bin
+        curl -fsSL -o g.zip "https://github.com/godotengine/godot-builds/releases/download/${{ inputs.version }}-stable/Godot_v${{ inputs.version }}-stable_linux.x86_64.zip"
+        unzip -q g.zip && rm g.zip && mv Godot_v* godot && chmod +x godot
+    - uses: actions/cache@v4
+      if: inputs.templates == 'true'
+      id: cache-tpl
+      with:
+        path: ~/.local/share/godot/export_templates
+        key: godot-templates-${{ inputs.version }}
+    - name: Baixar modelos de exportação
+      if: inputs.templates == 'true' && steps.cache-tpl.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        cd /tmp
+        curl -fsSL -o t.tpz "https://github.com/godotengine/godot-builds/releases/download/${{ inputs.version }}-stable/Godot_v${{ inputs.version }}-stable_export_templates.tpz"
+        unzip -q t.tpz && rm t.tpz
+        mkdir -p ~/.local/share/godot/export_templates
+        mv templates ~/.local/share/godot/export_templates/${{ inputs.version }}.stable
+    - name: Colocar no PATH e importar o projeto
+      shell: bash
+      run: |
+        echo "$HOME/godot-bin" >> "$GITHUB_PATH"
+        ~/godot-bin/godot --headless --path . --import || true
