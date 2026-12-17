@@ -89,3 +89,14 @@ func test_passada_aumenta_o_salto() -> void:
 	var correndo := a.calcular_impulso(1.0, a.config.vel_max_frente)
 	verificar_perto(correndo / parado, 1.0 + a.config.bonus_passada, 0.001, "bônus da passada")
 	a.free()
+
+
+## O jogador tem mais tolerância no alcance do ataque (bola um pouco longe ainda é batida).
+func test_jogador_tem_tolerancia_maior_no_ataque() -> void:
+	var cfg: ConfigControles = load("res://data/controles_padrao.tres") if ResourceLoader.exists("res://data/controles_padrao.tres") else ConfigControles.new()
+	verificar(cfg.alcance_extra_ataque_m >= 0.6, "alcance extra do ataque do jogador >= 0,6 m")
+	var a := _atleta(Vector3(0, 0, 3))
+	a.alcance_extra_ataque = cfg.alcance_extra_ataque_m
+	var ponto := a.ponto_contato(Atleta.Acao.ATAQUE)
+	var cont := Contato.new(cc, cb, cq)
+	verificar(cont.qualidade(a, Atleta.Acao.ATAQUE, ponto + Vector3(0, 0.9, 0)) >= 0.0, "bola 0,9 m acima da mão ainda é alcançada")

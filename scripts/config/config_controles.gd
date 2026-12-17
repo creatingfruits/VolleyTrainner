@@ -27,7 +27,7 @@ extends Resource
 @export var janela_armada_s := 1.6
 ## Cortada do jogador: quanto o braço ainda estica (m) além do alcance normal para pegar
 ## uma bola que passa um pouco longe da mão (a qualidade cai na ponta do alcance).
-@export var alcance_extra_ataque_m := 0.3
+@export var alcance_extra_ataque_m := 0.6
 ## Toque e manchete do jogador: alcance extra (m) pelo mesmo motivo (em 1ª pessoa é difícil
 ## parar exatamente debaixo da bola).
 @export var alcance_extra_toque_m := 0.5

@@ -17,6 +17,10 @@ class Resultado:
 	## Saque: semente da flutuação (lance a bola com ela) e tipo (TipoSaque.Tipo; -1 = outro contato).
 	var semente := 0
 	var tipo_saque := -1
+	## Ataque: força usada (0–1), se foi finta e o efeito (OpcoesAtaque.Efeito).
+	var forca := 1.0
+	var finta := false
+	var efeito := 0
 
 
 var cfg: ConfigContato
@@ -25,6 +29,9 @@ var cfg_quadra: ConfigQuadra
 var rng := RandomNumberGenerator.new()
 ## Tipo do saque lançado agora (TipoSaque.Tipo); -1 = deduzir pela postura no contato.
 var tipo_saque_atual := -1
+## Escolhas do atacante da vez (força, finta, efeito). null = ataque padrão. Quem chama
+## tentar() define antes (Modo4x4 faz isso para o jogador e para os bots).
+var opcoes_ataque: OpcoesAtaque = null
 
 ## Semente usada para MIRAR o saque; a bola é lançada com outra semente, então a
 ## flutuação de verdade desvia um pouco do alvo (como no jogo real).
@@ -88,6 +95,9 @@ func tentar(atleta: Atleta, fisica: FisicaBola, alvo: Vector3, res: Resultado) -
 	res.e_bloqueio = a == Atleta.Acao.BLOQUEIO
 	res.semente = 0
 	res.tipo_saque = -1
+	res.forca = 1.0
+	res.finta = false
+	res.efeito = 0
 	match a:
 		Atleta.Acao.MANCHETE:
 			_manchete(atleta, fisica, alvo, q, cfg.apice_manchete, cfg.erro_manchete, res)
@@ -144,7 +154,8 @@ func _manchete(atleta: Atleta, fisica: FisicaBola, alvo: Vector3, q: float, apic
 func _toque(atleta: Atleta, fisica: FisicaBola, alvo: Vector3, q: float, res: Resultado) -> void:
 	var destino := alvo + _erro(q, cfg.erro_toque)
 	destino.y = fisica.raio()
-	var ap := maxf(cfg.apice_levantamento, fisica.posicao.y + 0.8)
+	var apice_base := cfg.apice_levantamento if opcoes_ataque == null or opcoes_ataque.apice < 0.0 else opcoes_ataque.apice
+	var ap := maxf(apice_base, fisica.posicao.y + 0.8)
 	# Toque no ar perto da rede, de frente para o outro lado = largada.
 	if not atleta.no_chao() and absf(atleta.posicao_fisica().z) < 1.5 and _alvo_do_outro_lado(atleta, alvo):
 		ap = fisica.posicao.y + 0.7
@@ -153,12 +164,47 @@ func _toque(atleta: Atleta, fisica: FisicaBola, alvo: Vector3, q: float, res: Re
 
 
 func _ataque(atleta: Atleta, fisica: FisicaBola, alvo: Vector3, q: float, res: Resultado) -> void:
+	var op := opcoes_ataque
+	if op != null and op.finta:
+		_finta(atleta, fisica, alvo, q, res)
+		return
 	var vmax := atleta.config.ataque_kmh_max / 3.6
-	var vel := vmax * lerpf(cfg.fracao_vel_ataque_min, 1.0, q)
-	var destino := alvo + _erro(q, cfg.erro_ataque)
+	var forca := 1.0 if op == null else clampf(op.forca, 0.5, 1.0)
+	var vel := vmax * lerpf(cfg.fracao_vel_ataque_min, 1.0, q) * forca
+	# Mais suave = mais preciso: o erro de mira encolhe com a força.
+	var erro := cfg.erro_ataque * lerpf(cfg.erro_forca_minima, 1.0, (forca - 0.5) / 0.5)
+	var destino := alvo + _erro(q, erro)
 	destino.y = fisica.raio()
-	res.giro = _giro_para_frente(fisica.posicao, destino, cfg.giro_ataque_rps)
+	var efeito := OpcoesAtaque.Efeito.RETO if op == null else op.efeito
+	res.giro = _giro_do_ataque(fisica.posicao, destino, efeito)
 	res.velocidade = _golpe(fisica.posicao, destino, vel, res.giro, q)
+	res.forca = forca
+	res.efeito = efeito
+
+
+## Giro da cortada: normal (para frente), de lado (a bola curva) ou muito para frente (mergulha).
+func _giro_do_ataque(origem: Vector3, destino: Vector3, efeito: OpcoesAtaque.Efeito) -> Vector3:
+	match efeito:
+		OpcoesAtaque.Efeito.ESQUERDA:
+			return Vector3.UP * cfg.giro_ataque_lado_rps * TAU  # curva para a esquerda de quem ataca
+		OpcoesAtaque.Efeito.DIREITA:
+			return Vector3.DOWN * cfg.giro_ataque_lado_rps * TAU
+		OpcoesAtaque.Efeito.BAIXO:
+			return _giro_para_frente(origem, destino, cfg.giro_ataque_baixo_rps)
+	return _giro_para_frente(origem, destino, cfg.giro_ataque_rps)
+
+
+## Finta: toque macio com a ponta dos dedos por cima do bloqueio. A bola sobe pouco acima da
+## rede e cai curta no alvo; a mão da quebra é mais precisa quanto melhor o contato.
+func _finta(atleta: Atleta, fisica: FisicaBola, alvo: Vector3, q: float, res: Resultado) -> void:
+	var destino := alvo + _erro(q, cfg.erro_finta)
+	destino.y = fisica.raio()
+	var apice := maxf(cfg_quadra.altura_rede + cfg.apice_finta_extra, fisica.posicao.y + 0.25)
+	res.velocidade = FisicaBola.resolver_por_altura(cfg_bola, cfg_quadra, fisica.posicao, destino, apice)
+	res.giro = Vector3.ZERO
+	res.duracao = lerpf(cfg.duracao_toque_min, cfg.duracao_toque_max, 1.0 - q) * 0.5
+	res.forca = 0.3
+	res.finta = true
 
 
 ## Saque vindo do tentar() (bots). Se o lançamento disse o tipo (lancar_saque com 'tipo'),

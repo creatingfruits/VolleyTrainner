@@ -25,6 +25,14 @@ extends Resource
 @export var fracao_vel_ataque_min := 0.55
 @export var erro_ataque := 2.5
 @export var giro_ataque_rps := 6.0
+## Efeitos escolhidos pelo atacante: giro de lado (a bola curva) e giro "para baixo" (mergulha).
+@export var giro_ataque_lado_rps := 10.0
+@export var giro_ataque_baixo_rps := 12.0
+## Força suave deixa o erro de mira neste fator do erro normal (força máxima = 1).
+@export_range(0.1, 1.0, 0.05) var erro_forca_minima := 0.55
+## Finta: erro de mira (m) com contato zero e quanto o ápice passa da rede (m).
+@export var erro_finta := 1.4
+@export var apice_finta_extra := 0.9
 ## Largada (toque de dedos por cima do bloqueio): velocidade (m/s) e ápice extra.
 @export var vel_largada := 6.5
 

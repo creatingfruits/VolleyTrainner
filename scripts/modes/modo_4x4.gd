@@ -8,6 +8,13 @@ signal mensagem(texto: String, duracao: float)
 signal placar_mudou(texto: String)
 signal partida_acabou(resumo: Dictionary)
 signal contato_feito(atleta: Atleta, acao: Atleta.Acao, qualidade: float)
+## Jogadas que merecem som/efeito/animação especial. `tipo` (StringName):
+##   &"finta" (toque macio por cima do bloqueio), &"cortada_forte", &"bloqueio_ponto" (bloqueio fechado,
+##   bola de volta no chão), &"bloqueio_toque" (bola tocou no bloqueio), &"bloqueio_quebrado" (ataque
+##   passou por um bloqueio e deu ponto; sai no ponto), &"levantamento", &"segunda" (levantador/2º toque
+##   mandou para o outro lado), &"recepcao", &"saque".
+## `posicao` = onde a bola estava. Detalhes do golpe em `ultimo_res` (força, finta, efeito...).
+signal jogada_especial(tipo: StringName, atleta: Atleta, posicao: Vector3)
 ## Ponto marcado, com o que a interface precisa para explicar o lance.
 ## tipo_ultimo/lado_ultimo: último toque (Arbitro.Tipo e lado); ponto_chao: onde a bola caiu.
 signal ponto_marcado(vencedor: int, motivo: int, descricao: String, tipo_ultimo: int, lado_ultimo: int,
@@ -19,6 +26,8 @@ const PAUSA_PONTO := 2.2
 const PAUSA_PREPARACAO := 1.6
 ## Quanto tempo (s) fica o aviso de que o jogador apertou cedo demais.
 const AVISO_CEDO_S := 1.2
+## Cortada acima desta velocidade da bola (m/s) conta como "cortada forte" (som/efeito).
+const VEL_CORTADA_FORTE_MS := 20.0
 ## Se a bola passou a menos disso (m) da mão sem entrar no alcance, o aviso é "Longe!" e não "Cedo!".
 const DIST_AVISO_LONGE_M := 2.0
 ## Previsão para o ímã de posição: até onde simular (s), passo (s) e de quanto em quanto tempo refazer (s).
@@ -59,6 +68,16 @@ var corpos := {}  # Atleta -> CorpoAtleta
 var tempo := 0.0
 
 var _res := Contato.Resultado.new()
+## Resultado do último contato (leitura para efeitos/sons/animações).
+var ultimo_res: Contato.Resultado:
+	get: return _res
+## Havia bloqueio adversário no ar quando o último ataque foi batido? (para "bloqueio quebrado")
+var _bloqueio_no_ataque := false
+## Escolhas do jogador para o ataque (botões pequenos): índice da força, finta ligada e efeito.
+var forca_ataque_jogador := OpcoesAtaque.FORCAS.size() - 1
+var finta_jogador := false
+var efeito_jogador: OpcoesAtaque.Efeito = OpcoesAtaque.Efeito.RETO
+
 var _pausa := 0.0
 var _proxima_fase := ContextoJogo.Fase.PREPARANDO_SAQUE
 var _mundo: Node
@@ -521,6 +540,7 @@ func _verificar_contatos() -> void:
 		if a.acao == Atleta.Acao.NENHUMA or a.acao == Atleta.Acao.SAQUE_LANCAR:
 			continue
 		var alvo: Vector3 = cerebros[a].alvo_contato() if cerebros.has(a) else alvo_jogador(a.acao)
+		contato.opcoes_ataque = _opcoes_ataque_de(a)
 		if a == jogador:
 			_jogador_passou = toque_passa_bola()
 		if contato.tentar(a, bola.fisica, alvo, _res):
@@ -569,8 +589,43 @@ func _aplicar_contato(a: Atleta) -> void:
 		c.notificar_contato(a, _res.acao, _res.qualidade)
 	_som_contato(a, tipo)
 	contato_feito.emit(a, _res.acao, _res.qualidade)
+	_emitir_jogada_especial(a)
 	if a == jogador:
 		mensagem.emit(_texto_qualidade(_res.qualidade), 1.2)
+
+
+## Escolhas de ataque de quem vai bater: o jogador (botões pequenos) ou o cérebro do bot.
+func _opcoes_ataque_de(a: Atleta) -> OpcoesAtaque:
+	if a == jogador and not jogador.controlado_por_bot:
+		return OpcoesAtaque.com(OpcoesAtaque.FORCAS[forca_ataque_jogador], finta_jogador, efeito_jogador)
+	if cerebros.has(a):
+		return cerebros[a].opcoes_ataque
+	return null
+
+
+## Avisa o que acabou de acontecer para sons, efeitos e animações (ver `jogada_especial`).
+func _emitir_jogada_especial(a: Atleta) -> void:
+	var p := bola.fisica.posicao
+	match _res.acao:
+		Atleta.Acao.ATAQUE:
+			_bloqueio_no_ataque = false
+			for b in contexto.atletas:
+				if b.lado != a.lado and not b.no_chao() and absf(b.posicao_fisica().z) < 1.6:
+					_bloqueio_no_ataque = true
+			if _res.finta:
+				jogada_especial.emit(&"finta", a, p)
+			elif bola.fisica.velocidade.length() >= VEL_CORTADA_FORTE_MS:
+				jogada_especial.emit(&"cortada_forte", a, p)
+		Atleta.Acao.BLOQUEIO:
+			jogada_especial.emit(&"bloqueio_ponto" if _res.qualidade >= contato_cfg.qualidade_bloqueio_ponto
+				else &"bloqueio_toque", a, p)
+		Atleta.Acao.TOQUE:
+			var passou := ContextoJogo.lado_do_ponto(contexto.previsao_ponto) != a.lado
+			jogada_especial.emit(&"segunda" if passou else &"levantamento", a, p)
+		Atleta.Acao.MANCHETE, Atleta.Acao.PEIXINHO:
+			jogada_especial.emit(&"recepcao", a, p)
+		Atleta.Acao.SAQUE_BATER:
+			jogada_especial.emit(&"saque", a, p)
 
 
 func _tipo_arbitro(a: Atleta, acao: Atleta.Acao) -> int:
@@ -714,6 +769,17 @@ func _ao_ponto(vencedor: int, motivo: int, descricao: String) -> void:
 	placar_mudou.emit(placar.texto_placar())
 	ponto_marcado.emit(vencedor, motivo, descricao, arbitro.ultimo_tipo, arbitro.ultimo_lado,
 		bola.fisica.ponto_chao)
+	# Ataque que passou por um bloqueio e deu ponto para quem atacou: "bloqueio quebrado".
+	if arbitro.ultimo_tipo == Arbitro.Tipo.ATAQUE and _bloqueio_no_ataque and vencedor == arbitro.ultimo_lado \
+			and contexto.ultimo_toque != null:
+		jogada_especial.emit(&"bloqueio_quebrado", contexto.ultimo_toque, bola.fisica.ponto_chao)
+	# Reações dos bonecos: quem ganhou comemora, quem perdeu lamenta.
+	for at in corpos:
+		if is_instance_valid(at) and is_instance_valid(corpos[at]):
+			if at.lado == vencedor:
+				corpos[at].comemorar(PAUSA_PONTO)
+			else:
+				corpos[at].lamentar(PAUSA_PONTO)
 	# Depois do rally: dica de leitura do atacante (quando a bola atacada veio para o jogador).
 	if registro.feedback_leitura != "":
 		mensagem.emit(registro.feedback_leitura, PAUSA_PONTO * 1.5)

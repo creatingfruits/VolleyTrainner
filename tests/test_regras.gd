@@ -428,3 +428,26 @@ func test_arquivos_de_regras_carregam() -> void:
 	verificar_igual(oficial.sets_para_vencer, 2, "oficial: melhor de 3")
 	verificar_igual(REGRAS_4X4.pontos_por_set, 15, "4x4: set de 15")
 	verificar_igual(REGRAS_4X4.max_toques, 3, "4x4: 3 toques")
+
+
+## Bloqueio que desvia a bola para fora do PRÓPRIO lado: a bola seguia em jogo (o bloqueio é
+## toque do time), então o ponto é do adversário de quem bloqueou.
+func test_bloqueio_que_desvia_para_fora_do_proprio_lado_e_ponto_do_adversario() -> void:
+	var arb := _arbitro()
+	_rally_com_posse_b(arb)
+	arb.registrar_toque(6, B, T.MANCHETE, 2.0)
+	arb.registrar_toque(7, B, T.ATAQUE, 3.0)
+	_cruzar(arb, 1)
+	arb.registrar_toque(2, A, T.BLOQUEIO, 3.2)
+	verificar(arb.rally_ativo, "bola segue em jogo depois do bloqueio")
+	_chao(arb, Vector3(6.0, 0, 3.0))
+	_verificar_ponto(B, M.BOLA_FORA, "bloqueio de A mandou para fora do lado de A")
+	arb = _arbitro()
+	_rally_com_posse_b(arb)
+	arb.registrar_toque(6, B, T.MANCHETE, 2.0)
+	arb.registrar_toque(7, B, T.ATAQUE, 3.0)
+	_cruzar(arb, 1)
+	arb.registrar_toque(2, A, T.BLOQUEIO, 3.2)
+	_cruzar(arb, -1)
+	_chao(arb, Vector3(6.0, 0, -3.0))
+	_verificar_ponto(B, M.BOLA_FORA, "bloqueio de A mandou para fora do lado de B")
