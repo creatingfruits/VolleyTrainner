@@ -13,6 +13,14 @@ const LADO_JOGADOR := 1
 ## Pausas (s) entre os momentos do rally.
 const PAUSA_PONTO := 2.2
 const PAUSA_PREPARACAO := 1.6
+## Onde fica o árbitro (som do apito): na lateral, alto, na linha da rede.
+const POS_ARBITRO := Vector3(-6.0, 2.6, 0.0)
+## Distância entre dois passos ouvidos (m) e intensidade do passo parado/correndo.
+const METROS_POR_PASSO := 0.8
+const INTENSIDADE_PASSO_MIN := 0.25
+const INTENSIDADE_PASSO_MAX := 0.6
+## Velocidade da bola contra o chão (m/s) que dá o quique mais forte.
+const VEL_QUIQUE_FORTE := 12.0
 const PAPEIS := [ContextoJogo.Papel.LEVANTADOR, ContextoJogo.Papel.PONTA_ESQUERDA,
 	ContextoJogo.Papel.PONTA_DIREITA, ContextoJogo.Papel.LIBERO]
 const NOMES_PAPEL := ["Levantador", "Ponta esquerda", "Ponta direita", "Líbero"]
@@ -30,6 +38,7 @@ var contexto := ContextoJogo.new()
 var arbitro: Arbitro
 var placar: Placar
 var estatisticas := Estatisticas.new()
+var registro: RegistroEstatisticas
 var contato: Contato
 var bola: Bola
 var jogador: AtletaJogador
@@ -43,6 +52,10 @@ var _proxima_fase := ContextoJogo.Fase.PREPARANDO_SAQUE
 var _mundo: Node
 ## Carregando o saque do jogador: true depois de lançar a bola.
 var _jogador_lancou := false
+## Sons da partida (opcional: a simulação sem tela roda sem som).
+var som: SomJogo
+var _chamada_anterior: Atleta
+var _passos_acumulados := {}  # Atleta -> metros andados desde o último passo
 
 
 func configurar(mundo: Node, cfg_quadra: ConfigQuadra, cfg_bola: ConfigBola, jogador_atleta: AtletaJogador,
@@ -66,6 +79,10 @@ func configurar(mundo: Node, cfg_quadra: ConfigQuadra, cfg_bola: ConfigBola, jog
 	contexto.regras = regras
 	contexto.fisica = bola.fisica
 	_criar_times()
+	_conectar_sons_atletas()
+	registro = RegistroEstatisticas.new(estatisticas, contexto, formacao, jogador, cerebros)
+	for a in contexto.atletas:
+		a.saltou.connect(func(_i): registro.ao_salto(a))
 
 
 # ---------------- Montagem ----------------
@@ -87,6 +104,9 @@ func _criar_times() -> void:
 		if a != jogador or Sessao.autojogo:
 			cerebros[a] = CerebroBot.new(a, contexto, config_bot, formacao)
 	jogador.controlado_por_bot = Sessao.autojogo
+	# O cérebro define limites próprios; os do jogo (rede e invasão) valem por cima.
+	for a in contexto.atletas:
+		_limitar_ao_lado(a)
 
 
 func _criar_bot(lado: int, papel: int, id: int) -> Atleta:
@@ -146,10 +166,15 @@ func _limitar_ao_lado(a: Atleta) -> void:
 	# Do próprio lado (até a linha central) e até a zona livre.
 	var fundo := quadra.meio_comprimento() + quadra.zona_livre_fundo - 0.3
 	var larg := quadra.meia_largura() + quadra.zona_livre_lateral - 0.3
+	# Pode passar um pouco da linha central: assim a invasão (e o toque na rede) podem acontecer.
+	var passa := regras.passagem_maxima_linha_m
+	if a != jogador or Sessao.autojogo:
+		# Bots não sabem desviar da rede: o corpo deles para antes dela (só o humano pode errar).
+		passa = -(regras.raio_corpo_rede_m + regras.folga_bot_rede_m)
 	if a.lado > 0:
-		a.definir_limites(AABB(Vector3(-larg, 0, 0.05), Vector3(larg * 2.0, 10, fundo)))
+		a.definir_limites(AABB(Vector3(-larg, 0, -passa), Vector3(larg * 2.0, 10, fundo + passa)))
 	else:
-		a.definir_limites(AABB(Vector3(-larg, 0, -fundo), Vector3(larg * 2.0, 10, fundo - 0.05)))
+		a.definir_limites(AABB(Vector3(-larg, 0, -fundo), Vector3(larg * 2.0, 10, fundo + passa)))
 
 
 func nome_papel_jogador() -> String:
@@ -221,10 +246,28 @@ func _physics_process(dt: float) -> void:
 	if contexto.fase == ContextoJogo.Fase.SAQUE and not bola.ativa:
 		bola.segurar(_mao_do_sacador())
 	bola.avancar(dt)
+	_sons_do_passo()
 	_verificar_contatos()
+	_verificar_rede_e_invasao()
 	if arbitro.rally_ativo:
 		arbitro.processar_bola(bola.fisica, tempo)
 		arbitro.atualizar(tempo)
+
+
+## Corpo encostando na rede (entre as antenas) ou pé inteiro do outro lado da linha central.
+func _verificar_rede_e_invasao() -> void:
+	if not arbitro.rally_ativo or contexto.fase != ContextoJogo.Fase.BOLA_EM_JOGO:
+		return
+	var meia_rede := quadra.meia_largura()
+	for a in contexto.atletas:
+		var p := a.posicao_fisica()
+		var profundidade := p.z * float(a.lado)  # > 0 = do próprio lado
+		if absf(p.x) < meia_rede and absf(p.z) < regras.raio_corpo_rede_m:
+			arbitro.registrar_toque_rede(a.lado)
+			return
+		if a.no_chao() and profundidade < -regras.meio_pe_m:
+			if arbitro.registrar_invasao(a.lado, -profundidade - regras.meio_pe_m):
+				return
 
 
 func _entrar_fase(f: ContextoJogo.Fase) -> void:
@@ -232,6 +275,7 @@ func _entrar_fase(f: ContextoJogo.Fase) -> void:
 		ContextoJogo.Fase.SAQUE:
 			contexto.fase = ContextoJogo.Fase.SAQUE
 			arbitro.iniciar_rally(placar.sacador, tempo)
+			_tocar(SomJogo.APITO_CURTO, POS_ARBITRO, 0.8)
 			if cerebros.has(contexto.sacador):
 				cerebros[contexto.sacador].notificar_saque_autorizado()
 		ContextoJogo.Fase.PREPARANDO_SAQUE:
@@ -290,6 +334,7 @@ func _aplicar_contato(a: Atleta) -> void:
 	estatisticas.registrar_toque(a.id_jogador, tipo)
 	# Mesma contagem do SimuladorRally (referência dos bots): bloqueio não conta.
 	var u := contexto.ultimo_toque
+	var acao_anterior := contexto.tipo_ultimo_toque
 	if _res.e_bloqueio:
 		contexto.toques_lado = 0
 	elif u != null and u.lado == a.lado and contexto.tipo_ultimo_toque != Atleta.Acao.BLOQUEIO:
@@ -306,8 +351,10 @@ func _aplicar_contato(a: Atleta) -> void:
 	contexto.previsao_ponto = q["ponto"]
 	contexto.previsao_tempo = q["tempo"]
 	_registrar_recepcao(a, tipo)
+	registro.ao_contato(a, _res, tipo, u, acao_anterior, bola.fisica)
 	for c in cerebros.values():
 		c.notificar_contato(a, _res.acao, _res.qualidade)
+	_som_contato(a, tipo)
 	contato_feito.emit(a, _res.acao, _res.qualidade)
 	if a == jogador:
 		mensagem.emit(_texto_qualidade(_res.qualidade), 1.2)
@@ -394,30 +441,100 @@ func _alvo_toque_jogador() -> Vector3:
 
 func _ao_ponto(vencedor: int, motivo: int, descricao: String) -> void:
 	contexto.fase = ContextoJogo.Fase.PONTO
-	var ult := arbitro.ultimo_jogador
-	if motivo == Arbitro.Motivo.BOLA_NO_CHAO_DENTRO and arbitro.ultimo_lado == vencedor:
-		if arbitro.ultimo_tipo == Arbitro.Tipo.ATAQUE:
-			estatisticas.registrar_ponto_ataque(ult)
-		elif arbitro.ultimo_tipo == Arbitro.Tipo.SAQUE:
-			estatisticas.registrar_ace(ult)
-		elif arbitro.ultimo_tipo == Arbitro.Tipo.BLOQUEIO:
-			estatisticas.registrar_ponto_bloqueio(ult)
-	elif arbitro.ultimo_lado != vencedor and ult >= 0:
-		estatisticas.registrar_erro(ult)
+	registro.ao_ponto(vencedor, motivo, bola.fisica)
+	_tocar(SomJogo.APITO_CURTO, POS_ARBITRO, 1.0)
+	if som != null:
+		som.tocar_2d(SomJogo.PONTO if vencedor == LADO_JOGADOR else SomJogo.PONTO_PERDIDO)
 	placar.registrar_ponto(vencedor)
 	placar_mudou.emit(placar.texto_placar())
-	mensagem.emit(descricao, PAUSA_PONTO)
+	# Depois do rally: dica de leitura do atacante (quando a bola atacada veio para o jogador).
+	var texto := descricao
+	if registro.feedback_leitura != "":
+		texto += "\n" + registro.feedback_leitura
+		registro.feedback_leitura = ""
+	mensagem.emit(texto, PAUSA_PONTO)
 	_pausa = PAUSA_PONTO
 	_proxima_fase = ContextoJogo.Fase.PREPARANDO_SAQUE
 
 
 func _ao_fim_partida(vencedor: int) -> void:
 	_pausa = 0.0
+	_tocar(SomJogo.APITO_LONGO, POS_ARBITRO, 1.0)
 	var r := estatisticas.resumo()
 	r["vencedor"] = vencedor
 	r["placar"] = placar.texto_placar()
 	r["id_jogador"] = jogador.id_jogador
 	partida_acabou.emit(r)
+
+
+# ---------------- Sons ----------------
+
+func _tocar(evento: StringName, pos: Vector3, intensidade: float) -> void:
+	if som != null:
+		som.tocar(evento, pos, intensidade)
+
+
+## Liga os sons que dependem de sinais dos atletas (queda do salto e do peixinho).
+func _conectar_sons_atletas() -> void:
+	for a in contexto.atletas:
+		_passos_acumulados[a] = 0.0
+		a.aterrissou.connect(_ao_aterrissar.bind(a))
+
+
+func _ao_aterrissar(a: Atleta) -> void:
+	if a.estado == Atleta.Estado.PEIXINHO or a.estado == Atleta.Estado.CAIDO:
+		_tocar(SomJogo.PEIXINHO_QUEDA, a.posicao_fisica(), 0.9)
+	else:
+		_tocar(SomJogo.PASSOS, a.posicao_fisica(), INTENSIDADE_PASSO_MAX + 0.2)
+
+
+func _som_contato(a: Atleta, tipo: int) -> void:
+	var i := SomJogo.intensidade_por_velocidade(_res.velocidade.length())
+	var p := bola.fisica.posicao
+	var evento := SomJogo.MANCHETE
+	match _res.acao:
+		Atleta.Acao.TOQUE:
+			evento = SomJogo.TOQUE
+		Atleta.Acao.ATAQUE:
+			evento = SomJogo.ATAQUE
+		Atleta.Acao.BLOQUEIO:
+			evento = SomJogo.BLOQUEIO
+		Atleta.Acao.SAQUE_BATER:
+			var por_baixo := a.no_chao() and p.y < a.config.altura
+			evento = SomJogo.SAQUE_POR_BAIXO if por_baixo else SomJogo.SAQUE_FLUTUANTE
+	if tipo == Arbitro.Tipo.SAQUE and _res.acao != Atleta.Acao.SAQUE_BATER:
+		evento = SomJogo.SAQUE_FLUTUANTE
+	_tocar(evento, p, i)
+
+
+## Sons a cada passo de física: bola (chão, rede, antena), passos dos atletas e "MINHA!".
+func _sons_do_passo() -> void:
+	if som == null:
+		return
+	var f := bola.fisica
+	if bola.ativa and f.eventos != 0:
+		if f.eventos & FisicaBola.Evento.TOCOU_CHAO:
+			var forca := clampf(absf(f.velocidade.y) / VEL_QUIQUE_FORTE, 0.15, 1.0)
+			som.tocar(SomJogo.QUIQUE_CONCRETO, f.ponto_chao, forca)
+		if f.eventos & FisicaBola.Evento.TOCOU_REDE:
+			som.tocar(SomJogo.BOLA_REDE, f.posicao, SomJogo.intensidade_por_velocidade(f.velocidade.length()))
+		if f.eventos & (FisicaBola.Evento.TOCOU_ANTENA | FisicaBola.Evento.TOCOU_POSTE):
+			som.tocar(SomJogo.ANTENA, f.posicao, 0.8)
+	var dt := 1.0 / float(Engine.physics_ticks_per_second)
+	for a in contexto.atletas:
+		if not a.no_chao():
+			continue
+		var v := Vector2(a.velocidade.x, a.velocidade.z).length()
+		var andado: float = _passos_acumulados.get(a, 0.0) + v * dt
+		if andado >= METROS_POR_PASSO:
+			andado = 0.0
+			var i := lerpf(INTENSIDADE_PASSO_MIN, INTENSIDADE_PASSO_MAX, clampf(v / a.config.vel_max_frente, 0.0, 1.0))
+			som.tocar(SomJogo.PASSOS, a.posicao_fisica(), i)
+		_passos_acumulados[a] = andado
+	var chamada: Atleta = contexto.chamada
+	if chamada != null and chamada != _chamada_anterior:
+		som.tocar(SomJogo.CHAMADA_MINHA_M, chamada.posicao_fisica() + Vector3(0, chamada.config.altura, 0), 1.0)
+	_chamada_anterior = chamada
 
 
 # ---------------- Visual ----------------

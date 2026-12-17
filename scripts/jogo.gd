@@ -21,6 +21,7 @@ var _rotulo_msg: Label
 var _rotulo_placar: Label
 var _rotulo_fps: Label
 var _rotulo_chamada: Label3D
+var som: SomJogo
 var _tempo_msg := 0.0
 var _camada: CanvasLayer
 
@@ -47,7 +48,14 @@ func _ready() -> void:
 	bola.config_quadra = quadra
 	mundo.add_child(bola)
 
+	# Sons: dentro do mundo 3D (mesmo viewport do ouvinte), ouvindo pelos olhos do jogador.
+	som = SomJogo.new()
+	mundo.add_child(som)
+	som.definir_ouvinte(jogador.olhos)
+	som.iniciar_ambiente()
+
 	modo = Modo4x4.new()
+	modo.som = som
 	add_child(modo)
 	modo.configurar(mundo, quadra, config_bola, jogador, bola)
 	modo.conectar_sinais_bots()
@@ -216,41 +224,22 @@ func _acao_sugerida() -> StringName:
 
 func _mostrar_resumo(r: Dictionary) -> void:
 	var venceu: bool = r["vencedor"] == Modo4x4.LADO_JOGADOR
-	var painel := PanelContainer.new()
-	var estilo := StyleBoxFlat.new()
-	estilo.bg_color = Color(COR_FUNDO, 0.94)
-	estilo.border_color = COR_OURO
-	estilo.set_border_width_all(3)
-	estilo.set_corner_radius_all(12)
-	estilo.set_content_margin_all(24)
-	painel.add_theme_stylebox_override("panel", estilo)
-	painel.set_anchors_preset(Control.PRESET_CENTER)
-	painel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	painel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	var col := VBoxContainer.new()
-	painel.add_child(col)
-	col.add_child(_rotulo(40, COR_OURO))
-	col.get_child(0).text = "VITÓRIA!" if venceu else "Derrota"
-	var t := _rotulo(20, Color.WHITE)
-	t.text = "%s\n\n%s" % [r["placar"], _texto_stats(r)]
-	col.add_child(t)
-	var botao := Button.new()
-	botao.text = "  MENU  "
-	botao.add_theme_font_size_override("font_size", 28)
-	botao.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/main.tscn"))
-	col.add_child(botao)
-	_camada.add_child(painel)
+	var est := modo.estatisticas
+	var id: int = jogador.id_jogador
+	var nosso := []
+	var deles := []
+	for a in modo.contexto.atletas:
+		(nosso if a.lado == jogador.lado else deles).append(a.id_jogador)
+	var resumo := est.resumo_jogador(id)
+	var dificuldade: String = ["iniciante", "intermediário", "avançado"][Sessao.dificuldade]
+	Historico.new().adicionar_sessao(Historico.sessao_de(resumo, "4x4",
+		modo.nome_papel_jogador(), dificuldade, r["placar"], venceu))
+	var tela := TelaResumo.new()
+	_camada.add_child(tela)
+	tela.mostrar(resumo, {"nosso": est.resumo_time(nosso), "adversario": est.resumo_time(deles)},
+		r["placar"], venceu, est.ponto_mais_fraco(id))
+	tela.jogar_de_novo.connect(func(): get_tree().reload_current_scene())
+	tela.menu.connect(func(): get_tree().change_scene_to_file("res://scenes/main.tscn"))
 	controles.visible = false
-
-
-func _texto_stats(r: Dictionary) -> String:
-	var meu: Dictionary = r.get(r["id_jogador"], {})
-	if meu.is_empty():
-		return "Você não tocou na bola nesta partida."
-	var toques := 0
-	for n in meu["toques"].values():
-		toques += n
-	var rec: Dictionary = meu["recepcoes"]
-	return "Você: %d toques · %d pontos de ataque · %d aces · %d bloqueios · %d erros\nRecepção: A %d · B %d · C %d" % [
-		toques, meu["pontos_ataque"], meu["aces"], meu["pontos_bloqueio"], meu["erros"],
-		rec["A"], rec["B"], rec["C"]]
+	if som != null:
+		som.parar_ambiente()

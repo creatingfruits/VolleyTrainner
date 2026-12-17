@@ -17,7 +17,7 @@ Foco em leitura de jogada, timing e decisão, com física, medidas e tempos do v
    toque em **Configurações** → ative **Permitir desta fonte** (para o navegador ou gerenciador de arquivos) → volte e toque em **Instalar**.
 4. Para atualizar, baixe o APK novo e instale por cima (os dados são mantidos).
 
-## Controles (Partida 4x4 — v0.3)
+## Controles (Partida 4x4 — v0.4)
 | Ação | Celular | PC (depuração) |
 |---|---|---|
 | Andar | Arraste o dedo na metade esquerda (o joystick aparece onde você tocar) | W A S D |
@@ -31,6 +31,14 @@ Foco em leitura de jogada, timing e decisão, com física, medidas e tempos do v
 | Chamar a bola | **MINHA!** | C |
 
 O botão que pisca é a sugestão do momento (para aprender os comandos).
+
+### Novidades da v0.4 (Etapa 3)
+- Bots com passada e pulo carregado no tempo certo, bloqueio duplo, cobertura e defesa que lê o corpo do atacante.
+- O corpo do atacante adversário dá sinais (ombro, quadril, passada): aprenda a ler. Depois do rally aparece a dica.
+- Encostar na rede e invadir (pé inteiro além da linha central) são faltas.
+- Sons: batidas na bola, quique, rede, passos, apito, "MINHA!" e ambiente da cidade.
+- Tela de resumo no fim: números por fundamento, timing do salto (cedo/atrasado em ms), posicionamento,
+  leitura, ponto mais fraco e treino sugerido. O histórico fica salvo no aparelho.
 
 ## Como o projeto é construído
 Tudo roda no GitHub Actions (`.github/workflows/build.yml`) a cada push na `main`:
@@ -48,3 +56,4 @@ Release com o APK e as screenshots → GitHub Pages.
 
 ## Créditos de assets
 Nenhum asset externo até agora; tudo é gerado por código.
+Os sons (`assets/sons/`) são sintetizados pelo próprio projeto (`tools/gerar_sons.py`) e são CC0.

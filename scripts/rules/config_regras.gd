@@ -23,7 +23,7 @@ extends Resource
 @export_group("Condução")
 @export var detectar_conducao := true
 ## Contato mais longo que isto vira condução (bola "segurada"/carregada).
-@export var tolerancia_conducao_s := 0.12
+@export var tolerancia_conducao_s := 0.145
 
 @export_group("Rede e invasão")
 ## Tocar a faixa da rede entre as antenas durante a jogada é falta.
@@ -31,6 +31,14 @@ extends Resource
 ## Pé que passa da linha central é falta quando passa INTEIRO; a margem é uma folga extra (m).
 @export var invasao_e_falta := true
 @export var margem_invasao_m := 0.0
+## Raio do corpo do atleta no plano da rede (m): mais perto que isso do plano = encostou na rede.
+@export var raio_corpo_rede_m := 0.17
+## Meio comprimento do pé (m): a invasão só conta quando o pé INTEIRO passa da linha central.
+@export var meio_pe_m := 0.13
+## Quanto o corpo consegue passar da linha central (m) antes de ser travado (permite a invasão acontecer).
+@export var passagem_maxima_linha_m := 0.35
+## Folga extra (m) que mantém os bots longe da rede.
+@export var folga_bot_rede_m := 0.03
 
 @export_group("Saque")
 ## Tempo para sacar depois do apito (FIVB: 8 s). 0 desliga.
