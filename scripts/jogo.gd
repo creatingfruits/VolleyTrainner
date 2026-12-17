@@ -22,6 +22,10 @@ var _rotulo_fps: Label
 var som: SomJogo
 var feedback: FeedbackJogo
 var _salto_de_ataque := false
+## Levantar pulando: segurar o botão de ação na hora de levantar carrega o pulo; soltar salta
+## e o toque continua armado no ar.
+var _salto_para_levantar := false
+var _t_segurando_levante := 0.0
 ## Botões que estão segurados agora (pelos sinais de apertar/soltar).
 var _segurados := {}
 var _carregando_saque := false
@@ -43,9 +47,10 @@ const POS_ACAO := Vector2(150, 160)
 const RAIO_ACAO := 104.0
 const POS_MERGULHO := Vector2(330, 90)
 const RAIO_MERGULHO := 56.0
-const POS_CHIP_A := Vector2(310, 250)
-const POS_CHIP_B := Vector2(150, 350)
-const RAIO_CHIP := 52.0
+const POS_CHIP_A := Vector2(315, 240)
+const POS_CHIP_B := Vector2(160, 345)
+const POS_CHIP_C := Vector2(335, 340)
+const RAIO_CHIP := 46.0
 ## Só vale tocar/receber sozinho (botão de ação) se a bola vai cair a até esta distância (m).
 const DIST_ACAO_BOLA := 5.0
 ## Mais longe da rede que isto (m), o 3º toque é manchete (não dá para atacar do fundo).
@@ -65,6 +70,8 @@ const ESCOLHA_POR_BOTAO := {&"lev_frente": Modo4x4.LEV_PARA_FRENTE, &"lev_costas
 	&"lev_passar": Modo4x4.LEV_PASSAR}
 ## Perto da rede (m) e devagar (fração da velocidade máxima) = o botão de ataque vira BLOQUEIO.
 const DIST_REDE_BLOQUEIO := 1.3
+## Segurando o botão de levantar por este tempo (s), o jogador carrega o pulo (levantamento no ar).
+const TEMPO_PULO_LEVANTE := 0.22
 const FRACAO_VEL_BLOQUEIO := 0.35
 ## Distância da rede (m) do marcador de bloqueio.
 const DIST_MARCADOR_BLOQUEIO := 0.5
@@ -138,8 +145,10 @@ func _criar_interface() -> void:
 	controles.adicionar_botao(&"peixinho", "MERGULHO", POS_MERGULHO, RAIO_MERGULHO)
 	controles.adicionar_botao(&"chip_a", "", POS_CHIP_A, RAIO_CHIP)
 	controles.adicionar_botao(&"chip_b", "2ª BOLA", POS_CHIP_B, RAIO_CHIP)
+	controles.adicionar_botao(&"chip_c", "FINTA", POS_CHIP_C, RAIO_CHIP)
 	controles.definir_visivel(&"chip_a", false)
 	controles.definir_visivel(&"chip_b", false)
+	controles.definir_visivel(&"chip_c", false)
 	controles.botao_apertado.connect(_ao_botao)
 	controles.botao_solto.connect(_ao_botao_solto)
 	_guia = GuiaBola.new()
@@ -179,15 +188,8 @@ func _ao_botao(id: StringName) -> void:
 				return  # já tem um dedo no botão de ação
 			_id_acao_ativa = _id_acao()
 			_ao_apertar(_id_acao_ativa)
-		&"chip_a":
-			if _jogador_sacando():
-				var t := ((modo.tipo_saque_jogador + 1) % NOME_SAQUE.size()) as TipoSaque.Tipo
-				modo.tipo_saque_jogador = t
-				_mostrar(Contato.descricao(t), 2.0)
-			else:
-				_ao_apertar(&"lev_altura")
-		&"chip_b":
-			_ao_apertar(&"lev_passar")
+		&"chip_a", &"chip_b", &"chip_c":
+			_ao_chip(id)
 		_:
 			_ao_apertar(id)
 
@@ -197,21 +199,52 @@ func _ao_botao_solto(id: StringName) -> void:
 		if _id_acao_ativa != &"":
 			_ao_soltar(_id_acao_ativa)
 		_id_acao_ativa = &""
-	elif id != &"chip_a" and id != &"chip_b":
+	elif id != &"chip_a" and id != &"chip_b" and id != &"chip_c":
 		_ao_soltar(id)
+
+
+## O que os 3 botões pequenos fazem agora: no saque, o tipo; para o levantador (sempre) ou na hora
+## de levantar, altura e 2ª bola; para os atacantes, força, efeito e finta da cortada.
+func _modo_chips() -> StringName:
+	if _jogador_sacando():
+		return &"saque"
+	if modo.contexto.papel(jogador) == ContextoJogo.Papel.LEVANTADOR or _hora_de_levantar():
+		return &"levantar"
+	return &"atacar"
+
+
+func _ao_chip(id: StringName) -> void:
+	match [_modo_chips(), id]:
+		[&"saque", &"chip_a"]:
+			var t := ((modo.tipo_saque_jogador + 1) % NOME_SAQUE.size()) as TipoSaque.Tipo
+			modo.tipo_saque_jogador = t
+			_mostrar(Contato.descricao(t), 2.0)
+		[&"levantar", &"chip_a"]:
+			_ao_apertar(&"lev_altura")
+		[&"levantar", &"chip_b"]:
+			_ao_apertar(&"lev_passar")
+		[&"atacar", &"chip_a"]:
+			modo.forca_ataque_jogador = (modo.forca_ataque_jogador + 1) % OpcoesAtaque.FORCAS.size()
+		[&"atacar", &"chip_b"]:
+			modo.efeito_jogador = ((int(modo.efeito_jogador) + 1) % OpcoesAtaque.NOMES_EFEITO.size()) as OpcoesAtaque.Efeito
+		[&"atacar", &"chip_c"]:
+			modo.finta_jogador = not modo.finta_jogador
 
 
 ## O que o botão de ação faz agora (id lógico). Ele muda com a jogada: sacar, receber (manchete),
 ## levantar (toque) ou pular/atacar/bloquear. No ar, bate (ou bloqueia).
 func _id_acao() -> StringName:
-	if _jogador_sacando() or not jogador.no_chao():
+	if _jogador_sacando():
 		return &"ataque"
+	if not jogador.no_chao():
+		return &"toque" if _hora_de_levantar() else &"ataque"
 	var c := modo.contexto
 	if c.fase == ContextoJogo.Fase.BOLA_EM_JOGO and c.ultimo_toque != jogador \
 			and ContextoJogo.lado_do_ponto(c.previsao_ponto) == jogador.lado:
 		var p := jogador.posicao_fisica()
 		if Vector2(c.previsao_ponto.x - p.x, c.previsao_ponto.z - p.z).length() <= DIST_ACAO_BOLA:
-			if c.toques_lado == 1 and c.papel(jogador) == ContextoJogo.Papel.LEVANTADOR:
+			if c.toques_lado == 1 and (c.papel(jogador) == ContextoJogo.Papel.LEVANTADOR \
+					or _setter_recebeu(c)):
 				return &"toque"
 			if c.toques_lado <= 1:
 				return &"manchete"
@@ -221,10 +254,19 @@ func _id_acao() -> StringName:
 	return &"ataque"
 
 
+## O levantador do meu time acabou de receber a 1ª bola: o líbero ou um atacante levanta a 2ª.
+func _setter_recebeu(c: ContextoJogo) -> bool:
+	return c.toques_lado == 1 and c.ultimo_toque != null and c.ultimo_toque.lado == jogador.lado \
+		and c.papel(c.ultimo_toque) == ContextoJogo.Papel.LEVANTADOR \
+		and c.papel(jogador) != ContextoJogo.Papel.LEVANTADOR
+
+
 func _rotulo_acao() -> String:
 	if _jogador_sacando():
 		return "SACAR"
 	if not jogador.no_chao():
+		if _hora_de_levantar():
+			return "LEVANTAR"
 		return "BLOQUEAR" if _vai_bloquear() else "BATER"
 	match _id_acao():
 		&"toque": return "LEVANTAR"
@@ -275,6 +317,8 @@ func _ao_soltar(id: StringName) -> void:
 		return
 	# Soltar ATAQUE sempre solta o salto (a menos que o dedo ainda esteja no SALTAR):
 	# assim nada fica "segurando" sem dedo (ex.: depois de um peixinho no meio da carga).
+	if id == &"toque" and _salto_para_levantar:
+		jogador.segurando_salto = false  # soltou: salta e o toque rearma no ar (_ao_saltar)
 	if id == &"saltar" or (id == &"ataque" and not _segurados.has(&"saltar")):
 		jogador.segurando_salto = false
 
@@ -282,10 +326,14 @@ func _ao_soltar(id: StringName) -> void:
 func _ao_saltar(_impulso: float) -> void:
 	if _salto_de_ataque:
 		_armar_no_ar()
+	elif _salto_para_levantar:
+		modo.acao_armada_jogador = Atleta.Acao.NENHUMA
+		modo.armar_jogador(Atleta.Acao.TOQUE)
 
 
 func _ao_aterrissar() -> void:
 	_salto_de_ataque = false
+	_salto_para_levantar = false
 	if jogador.acao == Atleta.Acao.BLOQUEIO:
 		jogador.encerrar_acao()  # o bloqueio acaba quando os pés voltam ao chão
 
@@ -315,10 +363,6 @@ func _atualizar_saque() -> void:
 	var antes := _jogador_sacando() and not modo.saque_lancado()
 	if not antes:
 		_carregando_saque = false
-	if antes:
-		controles.definir_visivel(&"chip_a", true)
-		controles.definir_visivel(&"chip_b", false)
-		controles.renomear_botao(&"chip_a", NOME_SAQUE[modo.tipo_saque_jogador])
 	_barra.visible = antes
 	if not antes:
 		return
@@ -358,20 +402,37 @@ func _hora_de_levantar() -> bool:
 		return false
 	if c.ultimo_toque == jogador:
 		return false  # não levanta a própria recepção (seriam dois toques)
+	# Levantador, ou líbero/atacante quando o levantador recebeu a primeira bola.
+	var setter_recebeu := _setter_recebeu(c)
 	return (c.toques_lado == 1 and c.papel(jogador) == ContextoJogo.Papel.LEVANTADOR) \
+		or setter_recebeu \
 		or _acao_sugerida() == &"toque"
 
 
+## Mostra e nomeia os 3 botões pequenos conforme o modo (ver _modo_chips). Ficam SEMPRE à vista
+## para o papel (o levantador prepara a jogada antes da bola chegar).
 func _atualizar_botoes_levantamento() -> void:
-	var mostrar := _hora_de_levantar() and not _jogador_sacando()
-	if not _jogador_sacando():
-		controles.definir_visivel(&"chip_a", mostrar)
-	controles.definir_visivel(&"chip_b", mostrar)
-	if not mostrar:
-		return
-	controles.renomear_botao(&"chip_a", NOMES_ALTURA[modo.altura_levantamento])
-	var marcado := modo.escolha_levantamento == Modo4x4.LEV_PASSAR
-	controles.renomear_botao(&"chip_b", "✓ 2ª BOLA" if marcado else "2ª BOLA")
+	var modo_chips := _modo_chips()
+	var marcado_passar := modo.escolha_levantamento == Modo4x4.LEV_PASSAR
+	match modo_chips:
+		&"saque":
+			_chips(true, false, false)
+			controles.renomear_botao(&"chip_a", NOME_SAQUE[modo.tipo_saque_jogador])
+		&"levantar":
+			_chips(true, true, false)
+			controles.renomear_botao(&"chip_a", NOMES_ALTURA[modo.altura_levantamento])
+			controles.renomear_botao(&"chip_b", "✓ 2ª BOLA" if marcado_passar else "2ª BOLA")
+		_:
+			_chips(true, true, true)
+			controles.renomear_botao(&"chip_a", OpcoesAtaque.NOMES_FORCA[modo.forca_ataque_jogador])
+			controles.renomear_botao(&"chip_b", OpcoesAtaque.NOMES_EFEITO[int(modo.efeito_jogador)])
+			controles.renomear_botao(&"chip_c", "✓ FINTA" if modo.finta_jogador else "FINTA")
+
+
+func _chips(a: bool, b: bool, c: bool) -> void:
+	controles.definir_visivel(&"chip_a", a)
+	controles.definir_visivel(&"chip_b", b)
+	controles.definir_visivel(&"chip_c", c)
 
 
 ## No ar: bloqueio se o adversário está com a bola e o jogador está na rede sem passada
@@ -405,6 +466,23 @@ func _perto_rede_parado() -> bool:
 	return v < jogador.config.vel_max_frente * FRACAO_VEL_BLOQUEIO
 
 
+## Segurando o botão de LEVANTAR: depois de um instante começa a carregar o pulo.
+func _atualizar_pulo_de_levantar() -> void:
+	if _id_acao_ativa != &"toque":
+		_t_segurando_levante = 0.0
+		if jogador.no_chao() and not _salto_para_levantar:
+			return
+		if jogador.estado == Atleta.Estado.CHAO:
+			_salto_para_levantar = false
+		return
+	if not jogador.no_chao() or _salto_para_levantar:
+		return
+	_t_segurando_levante += _dt_real
+	if _t_segurando_levante >= TEMPO_PULO_LEVANTE:
+		_salto_para_levantar = true
+		jogador.segurando_salto = true
+
+
 func _mostrar(texto: String, duracao := 2.5) -> void:
 	_rotulo_msg.text = texto
 	_tempo_msg = duracao
@@ -415,6 +493,7 @@ func _process(delta: float) -> void:
 	if jogador.estado == Atleta.Estado.CHAO and not _segurados.has(&"ataque"):
 		_salto_de_ataque = false  # ex.: reposicionado entre rallies sem aterrissar
 	_atualizar_saque()
+	_atualizar_pulo_de_levantar()
 	# Rede de segurança: pulo "segurado" sem nenhum dedo nos botões de pulo/ataque solta sozinho
 	# (o saque em viagem salta sozinho e fica de fora).
 	if jogador.segurando_salto and not _segurados.has(&"ataque") and not _segurados.has(&"saltar") \
@@ -464,7 +543,7 @@ func _atualizar_marcadores() -> void:
 			_atualizar_arco_saque(alvo)
 		return
 	if not jogador.no_chao() and (modo.acao_armada_jogador == Atleta.Acao.ATAQUE or _salto_de_ataque):
-		_marcador.mostrar(jogador.ponto_mirado(quadra), "ATAQUE")
+		_marcador.mostrar(jogador.ponto_mirado(quadra), _texto_ataque())
 		return
 	# Daqui para baixo são ajudas de leitura (o jogador pode desligar no menu); a mira do saque e
 	# do ataque continua sempre.
@@ -485,6 +564,16 @@ func _atualizar_marcadores() -> void:
 		_marcador.mostrar(jogador.ponto_mirado(quadra), "3º TOQUE")
 	else:
 		_marcador.esconder()
+
+
+## Texto do marcador de mira do ataque com as escolhas do jogador (força, efeito, finta).
+func _texto_ataque() -> String:
+	if modo.finta_jogador:
+		return "FINTA"
+	var t: String = OpcoesAtaque.NOMES_FORCA[modo.forca_ataque_jogador]
+	if modo.efeito_jogador != OpcoesAtaque.Efeito.RETO:
+		t += " · " + OpcoesAtaque.NOMES_EFEITO[int(modo.efeito_jogador)]
+	return t
 
 
 ## Levantamento: mostra os 4 alvos; o escolhido pelo olhar fica dourado com o nome.

@@ -32,6 +32,12 @@ Foco em leitura de jogada, timing e decisão, com física, medidas e tempos do v
 
 O botão de ação pisca quando há uma jogada para fazer. Um **anel em volta da bola** mostra onde ela está e a distância até a sua mão (dourado = já dá para alcançar); com a bola fora da tela, uma seta aponta para ela.
 
+### Novidades da v0.7 (mais jogadas, mais vida)
+
+- Atacante escolhe **força**, **efeito** (reto/esq/dir/baixo) e **finta**; levantador tem os botões de altura e 2ª bola sempre visíveis.
+- Bots mais criativos: levantamentos variados, segunda bola, ataques simultâneos e de fundo.
+- Animações, rostos e reações (comemorar/lamentar) novos; sons e efeitos visuais para finta, cortada, bloqueio, levantamento, recepção e ponto.
+
 ### Novidades da v0.6 (jogo mais legível, menos botões)
 - **Campo de visão maior** (90°): dá para ver a bola e a rede juntas, inclusive no salto.
 - **Bola maior** (só o desenho) e **anel guia em volta dela**, com a distância até a sua mão (dourado = já dá para alcançar). Bola fora da tela: uma **seta** na borda aponta para ela. Uma marca suave no chão mostra onde ela vai cair.
