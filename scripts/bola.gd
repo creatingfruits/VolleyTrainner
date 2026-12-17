@@ -16,6 +16,11 @@ const SOMBRA_ALTURA_SUMICO := 12.0
 
 var fisica: FisicaBola
 var ativa := false
+## Só o visual: a bola é desenhada maior (fator fixo) e cresce com a distância da câmera
+## para nunca virar um pontinho. A física continua com o tamanho oficial.
+var escala_visual := 1.0
+var escala_por_metro := 0.0
+var escala_max := 1.0
 
 var _malha: MeshInstance3D
 var _sombra: MeshInstance3D
@@ -79,6 +84,7 @@ func relancada() -> void:
 func _process(_delta: float) -> void:
 	if _segurada:
 		_malha.global_position = fisica.posicao
+		_malha.scale = Vector3.ONE * _escala_na_tela(fisica.posicao)
 		_sombra.global_position = Vector3(fisica.posicao.x, 0.012, fisica.posicao.z)
 		return
 	if not ativa:
@@ -86,13 +92,22 @@ func _process(_delta: float) -> void:
 	var f := Engine.get_physics_interpolation_fraction()
 	var p := _pos_anterior.lerp(fisica.posicao, f)
 	_malha.global_position = p
-	_malha.basis = _rot_acumulada
+	_malha.basis = _rot_acumulada.scaled(Vector3.ONE * _escala_na_tela(p))
 	var altura := maxf(p.y - fisica.raio(), 0.0)
 	_sombra.global_position = Vector3(p.x, 0.012, p.z)
 	var escala := 1.0 + altura * SOMBRA_ESCALA_POR_METRO
 	_sombra.scale = Vector3(escala, 1.0, escala)
 	_mat_sombra.set_shader_parameter("opacidade",
 		0.55 * clampf(1.0 - altura / SOMBRA_ALTURA_SUMICO, 0.25, 1.0))
+
+
+## Fator de desenho da bola nesta posição (maior de longe, até o máximo).
+func _escala_na_tela(p: Vector3) -> float:
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if cam == null or escala_por_metro <= 0.0:
+		return escala_visual
+	var d := cam.global_position.distance_to(p)
+	return escala_visual * clampf(1.0 + maxf(d - 6.0, 0.0) * escala_por_metro, 1.0, escala_max)
 
 
 func recolher() -> void:

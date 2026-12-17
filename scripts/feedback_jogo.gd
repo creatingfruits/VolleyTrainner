@@ -34,6 +34,7 @@ var _ponto_bola := Node3D.new()
 var _clarao: FlashImpacto
 var _tremor := TremorCamera.new()
 var _anel_tempo: AnelTempo
+var _previsao: MarcaPrevisao
 var _baloes := {}  # Atleta -> BalaoFala
 var _sim: FisicaBola
 var _t_previsao := 0.0
@@ -62,6 +63,8 @@ func configurar(m: Modo4x4, j: AtletaJogador, b: Bola, q: ConfigQuadra, p: Pipel
 	mundo.add_child(_clarao)
 	_anel_tempo = AnelTempo.new()
 	mundo.add_child(_anel_tempo)
+	_previsao = MarcaPrevisao.new()
+	mundo.add_child(_previsao)
 	_sim = FisicaBola.new(b.config_bola, q)
 	for a in modo.contexto.atletas:
 		if a == jogador:
@@ -194,8 +197,10 @@ func atualizar(dt_real: float, delta: float, ajudas: bool) -> void:
 	_atualizar_chamadas()
 	if ajudas:
 		_atualizar_anel_tempo(delta)
+		_atualizar_previsao()
 	else:
 		_anel_tempo.esconder()
+		_previsao.esconder()
 
 
 func _atualizar_chamadas() -> void:
@@ -203,6 +208,16 @@ func _atualizar_chamadas() -> void:
 	if quem != null and quem != _chamada_anterior and _baloes.has(quem):
 		_baloes[quem].falar("MINHA!")
 	_chamada_anterior = quem
+
+
+## Marca suave no chão de onde a bola vai cair (enquanto está em jogo e ainda no ar).
+func _atualizar_previsao() -> void:
+	var c := modo.contexto
+	if c.fase != ContextoJogo.Fase.BOLA_EM_JOGO or not bola.ativa or bola.fisica.posicao.y < 0.4:
+		_previsao.esconder()
+		return
+	var p := c.previsao_ponto
+	_previsao.mostrar(p, ContextoJogo.lado_do_ponto(p) == jogador.lado)
 
 
 ## Anel que fecha no ponto onde a bola chega à altura da manchete/toque do jogador.

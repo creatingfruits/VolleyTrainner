@@ -25,6 +25,9 @@ const DURACAO_ACAO := {
 var alcance_extra_ataque := 0.0
 var alcance_extra_toque := 0.0
 var alcance_extra_manchete := 0.0
+## A batida (cortada/toque) acontece este tanto (m) mais à frente do corpo. Só o humano usa.
+var avanco_ataque := 0.0
+var avanco_toque := 0.0
 ## Lado da quadra: 1 = z>0 (time do jogador), -1 = z<0.
 @export var lado := 1
 @export var id_jogador := 0
@@ -70,6 +73,12 @@ func teleportar(p: Vector3) -> void:
 	position = p
 	velocidade = Vector3.ZERO
 	estado = Estado.CHAO
+
+
+## Desloca o atleta na horizontal sem mexer na velocidade (ímã de posição do jogador).
+func empurrar(deslocamento: Vector3) -> void:
+	_pos_atual.x = clampf(_pos_atual.x + deslocamento.x, _limites.position.x, _limites.end.x)
+	_pos_atual.z = clampf(_pos_atual.z + deslocamento.z, _limites.position.z, _limites.end.z)
 
 
 ## Área em que o atleta pode andar (em coordenadas do mundo).
@@ -262,10 +271,10 @@ func ponto_contato(a: Acao) -> Vector3:
 		Acao.MANCHETE:
 			return base + f * 0.45 + Vector3(0, h * 0.42, 0)
 		Acao.TOQUE:
-			return base + f * 0.25 + Vector3(0, h * 1.06, 0)
+			return base + f * (0.25 + avanco_toque) + Vector3(0, h * 1.06, 0)
 		Acao.ATAQUE, Acao.SAQUE_BATER:
 			var lado_mao := f.cross(Vector3.UP) * (0.18 if config.destro else -0.18)
-			return base + f * 0.30 + lado_mao + Vector3(0, config.alcance_em_pe() - 0.12, 0)
+			return base + f * (0.30 + (avanco_ataque if a == Acao.ATAQUE else 0.0)) + lado_mao + Vector3(0, config.alcance_em_pe() - 0.12, 0)
 		Acao.BLOQUEIO:
 			return base + f * 0.25 + Vector3(0, config.alcance_em_pe(), 0)
 		Acao.PEIXINHO:

@@ -5,7 +5,8 @@ extends Resource
 ## Graus de giro por pixel arrastado.
 @export_range(0.02, 0.6, 0.01) var sensibilidade := 0.18
 @export var inverter_y := false
-@export_range(55.0, 100.0, 1.0) var fov := 75.0
+## Campo de visão (graus). 90 deixa ver a bola e a rede juntas no salto.
+@export_range(55.0, 110.0, 1.0) var fov := 90.0
 ## Canhoto: joystick à direita e botões à esquerda.
 @export var canhoto := false
 @export_range(0.6, 1.6, 0.05) var tamanho_botoes := 1.0
@@ -29,8 +30,23 @@ extends Resource
 @export var alcance_extra_ataque_m := 0.3
 ## Toque e manchete do jogador: alcance extra (m) pelo mesmo motivo (em 1ª pessoa é difícil
 ## parar exatamente debaixo da bola).
-@export var alcance_extra_toque_m := 0.3
-@export var alcance_extra_manchete_m := 0.25
+@export var alcance_extra_toque_m := 0.5
+@export var alcance_extra_manchete_m := 0.4
+## A batida/toque acontece mais à frente do corpo (m a mais): a bola fica sempre na frente de quem joga.
+@export var avanco_contato_ataque_m := 0.35
+@export var avanco_contato_toque_m := 0.2
+## Câmera lenta (fração do tempo) enquanto toque/manchete estão armados e a bola chega: dá tempo de mirar.
+@export_range(0.2, 1.0, 0.05) var camera_lenta_toque := 0.6
+
+@export_group("Assistência")
+## Ímã de posição: com toque/manchete armados, o corpo é puxado para onde a bola vai chegar.
+## Só age dentro deste raio (m) e nesta velocidade (m/s); o jogador ainda decide quando e como bater.
+@export var ima_raio_m := 1.8
+@export var ima_velocidade := 3.2
+## A bola é desenhada maior que a real (só o visual): fator fixo e crescimento por metro de distância.
+@export var escala_visual_bola := 1.35
+@export var escala_bola_por_metro := 0.035
+@export var escala_bola_max := 2.4
 
 @export_group("Levantamento")
 ## Altura máxima da bola (m) em cada opção: rápida, média, alta.

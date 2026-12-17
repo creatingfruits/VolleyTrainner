@@ -21,6 +21,10 @@ const PAUSA_PREPARACAO := 1.6
 const AVISO_CEDO_S := 1.2
 ## Se a bola passou a menos disso (m) da mão sem entrar no alcance, o aviso é "Longe!" e não "Cedo!".
 const DIST_AVISO_LONGE_M := 2.0
+## Previsão para o ímã de posição: até onde simular (s), passo (s) e de quanto em quanto tempo refazer (s).
+const PREVISAO_IMA_MAX_S := 2.5
+const PREVISAO_IMA_PASSO_S := 0.02
+const INTERVALO_IMA_S := 0.05
 ## Onde fica o árbitro (som do apito): na lateral, alto, na linha da rede.
 const POS_ARBITRO := Vector3(-6.0, 2.6, 0.0)
 ## Distância entre dois passos ouvidos (m) e intensidade do passo parado/correndo.
@@ -65,6 +69,10 @@ var acao_armada_jogador := Atleta.Acao.NENHUMA
 var _q_armada := -1.0
 var _janela_armada := 0.0
 var _dist_min_armada := INF
+## Previsão (cacheada) de onde a bola chega à altura da mão armada: alimenta o ímã de posição.
+var _sim_ima: FisicaBola
+var _t_ima := 0.0
+var _chegada_ima := {}
 var _jogador_passou := false
 ## Saque do jogador: tipo escolhido (TipoSaque.Tipo), alvo, força e relógio do lançamento.
 var tipo_saque_jogador := TipoSaque.Tipo.FLUTUANTE
@@ -275,6 +283,7 @@ func _physics_process(dt: float) -> void:
 		bola.segurar(_mao_do_sacador())
 	bola.avancar(dt)
 	_sons_do_passo()
+	_assistir_posicao(dt)
 	_disparar_armado(dt)
 	_conduzir_saque_jogador(dt)
 	_verificar_contatos()
@@ -401,6 +410,9 @@ func armar_jogador(acao: Atleta.Acao) -> void:
 		jogador.iniciar_acao(acao)
 		return
 	_dist_min_armada = INF
+	# Quem aperta toque/manchete assume a bola ("minha!"): os bots do time saem da frente.
+	if (acao == Atleta.Acao.MANCHETE or acao == Atleta.Acao.TOQUE) and contexto.fase == ContextoJogo.Fase.BOLA_EM_JOGO:
+		contexto.chamada = jogador
 	acao_armada_jogador = acao
 	_q_armada = -1.0
 	_janela_armada = jogador.controles.janela_armada_s
@@ -413,6 +425,45 @@ func bater_agora_jogador() -> void:
 		return
 	acao_armada_jogador = Atleta.Acao.NENHUMA
 	jogador.iniciar_acao(Atleta.Acao.ATAQUE)
+
+
+## Quando e onde a bola desce até `altura` (simulação rápida, sem efeitos). {} se não desce.
+func prever_chegada(altura: float) -> Dictionary:
+	if _sim_ima == null:
+		_sim_ima = FisicaBola.new(config_bola, quadra)
+	_sim_ima.copiar_de(bola.fisica)
+	var t := 0.0
+	while t < PREVISAO_IMA_MAX_S:
+		_sim_ima.passo(PREVISAO_IMA_PASSO_S)
+		t += PREVISAO_IMA_PASSO_S
+		if _sim_ima.velocidade.y < 0.0 and _sim_ima.posicao.y <= altura:
+			return {"ponto": _sim_ima.posicao, "tempo": t}
+	return {}
+
+
+## Ímã de posição: com toque/manchete armados e a bola vindo, o corpo é puxado (devagar, só
+## perto) para onde a mão precisa estar. Em 1ª pessoa é difícil acertar o ponto de contato
+## no olho; o jogador ainda decide para onde ir, quando bater e a mira.
+func _assistir_posicao(dt: float) -> void:
+	var a := acao_armada_jogador
+	if (a != Atleta.Acao.MANCHETE and a != Atleta.Acao.TOQUE) or not bola.ativa \
+			or not jogador.no_chao() or jogador.controlado_por_bot or jogador.acao != Atleta.Acao.NENHUMA:
+		_chegada_ima = {}
+		return
+	_t_ima -= dt
+	if _t_ima <= 0.0:
+		_t_ima = INTERVALO_IMA_S
+		_chegada_ima = prever_chegada(jogador.ponto_contato(a).y)
+	if _chegada_ima.is_empty() or ContextoJogo.lado_do_ponto(_chegada_ima["ponto"]) != jogador.lado:
+		return
+	var p: Vector3 = _chegada_ima["ponto"]
+	var pj := jogador.posicao_fisica()
+	var mao := jogador.ponto_contato(a) - pj  # vetor do corpo até a mão
+	var falta := Vector3(p.x - mao.x - pj.x, 0.0, p.z - mao.z - pj.z)
+	var c := jogador.controles
+	if falta.length() > c.ima_raio_m or falta.length() < 0.02:
+		return
+	jogador.empurrar(falta.limit_length(c.ima_velocidade * dt))
 
 
 func _disparar_armado(dt: float) -> void:

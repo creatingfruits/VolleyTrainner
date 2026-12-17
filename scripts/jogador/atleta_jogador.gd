@@ -28,6 +28,8 @@ func _ready() -> void:
 		alcance_extra_ataque = controles.alcance_extra_ataque_m
 		alcance_extra_toque = controles.alcance_extra_toque_m
 		alcance_extra_manchete = controles.alcance_extra_manchete_m
+		avanco_ataque = controles.avanco_contato_ataque_m
+		avanco_toque = controles.avanco_contato_toque_m
 	super._ready()
 	olhos = Node3D.new()
 	olhos.name = "Olhos"
