@@ -24,6 +24,10 @@ var _fase_passada := 0.0
 
 
 func _ready() -> void:
+	if controles:
+		alcance_extra_ataque = controles.alcance_extra_ataque_m
+		alcance_extra_toque = controles.alcance_extra_toque_m
+		alcance_extra_manchete = controles.alcance_extra_manchete_m
 	super._ready()
 	olhos = Node3D.new()
 	olhos.name = "Olhos"

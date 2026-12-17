@@ -23,7 +23,14 @@ extends Resource
 ## Qualidade a partir da qual a batida armada sai na hora (sem esperar o melhor ponto).
 @export_range(0.5, 1.0, 0.01) var qualidade_disparo_imediato := 0.95
 ## Manchete/toque "armados": quanto tempo (s) o botão fica valendo esperando a bola chegar ao melhor ponto.
-@export var janela_armada_s := 0.9
+@export var janela_armada_s := 1.6
+## Cortada do jogador: quanto o braço ainda estica (m) além do alcance normal para pegar
+## uma bola que passa um pouco longe da mão (a qualidade cai na ponta do alcance).
+@export var alcance_extra_ataque_m := 0.3
+## Toque e manchete do jogador: alcance extra (m) pelo mesmo motivo (em 1ª pessoa é difícil
+## parar exatamente debaixo da bola).
+@export var alcance_extra_toque_m := 0.3
+@export var alcance_extra_manchete_m := 0.25
 
 @export_group("Levantamento")
 ## Altura máxima da bola (m) em cada opção: rápida, média, alta.

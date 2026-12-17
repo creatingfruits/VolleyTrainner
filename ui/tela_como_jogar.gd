@@ -57,11 +57,11 @@ const PAGINAS := [
 		"Na hora de levantar aparecem botões: [b]FRENTE[/b] e [b]COSTAS[/b] (a ponta para onde você está virado, ou a de trás) e [b]2ª BOLA[/b] (passar de segunda).",
 		"O botão de [b]altura[/b] troca entre RÁPIDA, MÉDIA e ALTA.",
 		"Sem escolher, vale para onde você [b]olha[/b]. O alvo [b]dourado[/b] no chão é o escolhido.",
-		"Aperte [b]TOQUE[/b] quando a bola estiver chegando: o toque sai no melhor ponto.",
+		"Aperte [b]TOQUE[/b] quando a bola estiver chegando: o toque sai no melhor ponto. Apertou de novo? Ele toca [b]na hora[/b].",
 	]},
 	{"titulo": "Ataque e bloqueio", "desenho": "ataque", "linhas": [
 		"Corra para a rede e [b]SEGURE ATAQUE[/b] para carregar o pulo. [b]SOLTE[/b] para saltar.",
-		"No ar o tempo fica em [b]câmera lenta[/b]: mire com o dedo direito. A batida sai sozinha — mais perto do [b]pico[/b], mais forte.",
+		"No ar o tempo fica em [b]câmera lenta[/b]: mire com o dedo direito. A batida sai sozinha quando a bola passa pela mão — ou aperte [b]ATAQUE de novo[/b] para bater na hora.",
 		"[b]BLOQUEIO:[/b] perto da rede e parado, segure e solte ATAQUE. As mãos sobem.",
 		"[b]SALTAR:[/b] pulo livre (segure para ir mais alto).",
 		"[b]PEIXINHO:[/b] mergulho na direção do joystick.",

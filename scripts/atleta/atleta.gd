@@ -21,6 +21,10 @@ const DURACAO_ACAO := {
 }
 
 @export var config: ConfigAtleta
+## Alcance extra do braço na cortada (m). Só o jogador humano usa (vem de ConfigControles).
+var alcance_extra_ataque := 0.0
+var alcance_extra_toque := 0.0
+var alcance_extra_manchete := 0.0
 ## Lado da quadra: 1 = z>0 (time do jogador), -1 = z<0.
 @export var lado := 1
 @export var id_jogador := 0
@@ -272,9 +276,10 @@ func ponto_contato(a: Acao) -> Vector3:
 ## Raio da zona de contato (m): quanto maior, mais fácil; a qualidade cai na borda.
 func raio_contato(a: Acao) -> float:
 	match a:
-		Acao.MANCHETE: return 0.62
-		Acao.TOQUE: return 0.45
-		Acao.ATAQUE, Acao.SAQUE_BATER: return 0.42
+		Acao.MANCHETE: return 0.62 + alcance_extra_manchete
+		Acao.TOQUE: return 0.45 + alcance_extra_toque
+		Acao.ATAQUE: return 0.42 + alcance_extra_ataque
+		Acao.SAQUE_BATER: return 0.42
 		Acao.BLOQUEIO: return 0.55
 		Acao.PEIXINHO: return 0.65
 	return 0.4

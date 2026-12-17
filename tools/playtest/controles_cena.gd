@@ -170,6 +170,49 @@ func test_cortada_armada_bate_sozinha_e_camera_lenta_volta() -> void:
 	_desmontar()
 
 
+## Relato do dono (v0.5.0): "ao pular pra atacar, não bate sozinho". Bola rápida passando
+## um pouco ao lado da mão atravessava o alcance sem disparar a batida.
+func test_cortada_armada_pega_bola_rapida_passando_ao_lado() -> void:
+	_montar(ContextoJogo.Papel.PONTA_ESQUERDA)
+	_bola_nossa(2)
+	_por(Vector3(-3.0, 0, 3.5))
+	_apertar(&"ataque", 30)
+	var pos_bola := false
+	for i in 200:
+		_passo()
+		if not pos_bola and jog.estado == Atleta.Estado.AR and jog.velocidade.y <= 0.5:
+			# Bola atravessando de lado a 9 m/s, 0,55 m à frente da mão (fora do alcance antigo).
+			var mao := jog.ponto_contato(Atleta.Acao.ATAQUE)
+			modo.bola.lancar(mao + jog.frente() * 0.55 + Vector3(-1.2, 0, 0), Vector3(9.0, 0, 0))
+			pos_bola = true
+		if jog.estado == Atleta.Estado.CHAO:
+			break
+	verificar_igual(_contatos_do_jogador(Atleta.Acao.ATAQUE).size(), 1, "a cortada armada pegou a bola rápida")
+	_desmontar()
+
+
+## Relato do dono (v0.5.0): "não dá pra clicar no ataque de novo para atacar manualmente".
+## 2º toque no ATAQUE no ar = batida na hora.
+func test_segundo_toque_no_ar_bate_na_hora() -> void:
+	_montar(ContextoJogo.Papel.PONTA_ESQUERDA)
+	_bola_nossa(2)
+	_por(Vector3(-3.0, 0, 3.5))
+	_apertar(&"ataque", 30)
+	for i in 60:
+		_passo()
+		if jog.estado == Atleta.Estado.AR and jog.velocidade.y <= 1.0:
+			break
+	verificar_igual(modo.acao_armada_jogador, Atleta.Acao.ATAQUE, "a cortada ficou armada no salto")
+	cena._ao_apertar(&"ataque")
+	verificar_igual(jog.acao, Atleta.Acao.ATAQUE, "2º toque no ar começa a batida na hora")
+	verificar_igual(modo.acao_armada_jogador, Atleta.Acao.NENHUMA, "batida manual desarma a automática")
+	cena._ao_soltar(&"ataque")
+	modo.bola.lancar(jog.ponto_contato(Atleta.Acao.ATAQUE), Vector3(0, -0.5, 0))
+	_passo(3)
+	verificar_igual(_contatos_do_jogador(Atleta.Acao.ATAQUE).size(), 1, "a batida manual tocou a bola")
+	_desmontar()
+
+
 ## BUG: ponta que chega cedo e salta parado perto da rede para atacar o levantamento do
 ## PRÓPRIO time recebe BLOQUEIO no lugar da cortada (jogo.gd _perto_rede_parado só olha
 ## distância e passada). O bloqueio deveria depender de quem tem a bola.
@@ -355,6 +398,49 @@ func test_manchete_cedo_demais_expira() -> void:
 	_passo(int(jog.controles.janela_armada_s / DT) + 5)
 	verificar_igual(modo.acao_armada_jogador, Atleta.Acao.NENHUMA, "janela expirou sem bola")
 	verificar_igual(jog.acao, Atleta.Acao.NENHUMA, "nenhuma ação aberta à toa")
+	_desmontar()
+
+
+## Relato do dono (v0.5.0): "não dá pra levantar nem dar toque, o botão fica bugado".
+## Em 1ª pessoa o levantador para um pouco fora do lugar: bola chegando em arco 0,6 m ao
+## lado da mão tem que sair no toque armado.
+func test_toque_armado_pega_bola_um_pouco_fora_do_lugar() -> void:
+	_montar(ContextoJogo.Papel.LEVANTADOR)
+	_bola_nossa(1)
+	var zona := modo.zona_levantador(1)
+	_por(zona, yaw_para(Vector3(-1, 0, 0)))
+	_passo(2)
+	contatos.clear()
+	var pc := jog.ponto_contato(Atleta.Acao.TOQUE) + Vector3(0.6, 0, 0)
+	# Passe vindo do fundo: sai 4 m atrás e 1,5 m acima e cai na mão em ~0,9 s.
+	var t := 0.9
+	var ini := pc + Vector3(0, 1.5, 4.0)
+	var v := (pc - ini) / t + Vector3(0, 0.5 * 9.81 * t, 0)
+	modo.bola.lancar(ini, v)
+	_apertar(&"toque", 2)
+	for i in 150:
+		_passo()
+	verificar_igual(_contatos_do_jogador(Atleta.Acao.TOQUE).size(), 1, "toque armado saiu com a bola 0,6 m fora do lugar")
+	_desmontar()
+
+
+## 2º toque no TOQUE com a ação armada = toque na hora (manual), e o botão continua respondendo.
+func test_segundo_toque_no_botao_toque_faz_na_hora() -> void:
+	_montar(ContextoJogo.Papel.LEVANTADOR)
+	_bola_nossa(1)
+	_por(modo.zona_levantador(1))
+	_passo(2)
+	cena._ao_apertar(&"toque")
+	cena._ao_soltar(&"toque")
+	verificar_igual(modo.acao_armada_jogador, Atleta.Acao.TOQUE, "1º toque arma")
+	cena._ao_apertar(&"toque")
+	cena._ao_soltar(&"toque")
+	verificar_igual(jog.acao, Atleta.Acao.TOQUE, "2º toque faz o toque na hora")
+	_passo(60)
+	verificar_igual(jog.acao, Atleta.Acao.NENHUMA, "toque sem bola acaba sozinho")
+	cena._ao_apertar(&"toque")
+	cena._ao_soltar(&"toque")
+	verificar_igual(modo.acao_armada_jogador, Atleta.Acao.TOQUE, "botão volta a responder depois")
 	_desmontar()
 
 

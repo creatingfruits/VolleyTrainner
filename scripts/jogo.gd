@@ -185,6 +185,8 @@ func _ao_apertar(id: StringName) -> void:
 				# Segurar ATAQUE no chão carrega o pulo; soltar salta (e a batida fica armada).
 				_salto_de_ataque = true
 				jogador.segurando_salto = true
+			elif modo.acao_armada_jogador == Atleta.Acao.ATAQUE:
+				modo.bater_agora_jogador()  # 2º toque no ar: bate na hora (manual)
 			else:
 				_armar_no_ar()
 		&"peixinho": jogador.iniciar_acao(Atleta.Acao.PEIXINHO)

@@ -19,6 +19,8 @@ const PAUSA_PONTO := 2.2
 const PAUSA_PREPARACAO := 1.6
 ## Quanto tempo (s) fica o aviso de que o jogador apertou cedo demais.
 const AVISO_CEDO_S := 1.2
+## Se a bola passou a menos disso (m) da mão sem entrar no alcance, o aviso é "Longe!" e não "Cedo!".
+const DIST_AVISO_LONGE_M := 2.0
 ## Onde fica o árbitro (som do apito): na lateral, alto, na linha da rede.
 const POS_ARBITRO := Vector3(-6.0, 2.6, 0.0)
 ## Distância entre dois passos ouvidos (m) e intensidade do passo parado/correndo.
@@ -62,6 +64,7 @@ var _jogador_lancou := false
 var acao_armada_jogador := Atleta.Acao.NENHUMA
 var _q_armada := -1.0
 var _janela_armada := 0.0
+var _dist_min_armada := INF
 var _jogador_passou := false
 ## Saque do jogador: tipo escolhido (TipoSaque.Tipo), alvo, força e relógio do lançamento.
 var tipo_saque_jogador := TipoSaque.Tipo.FLUTUANTE
@@ -392,9 +395,24 @@ func autojogo_sem_interface() -> bool:
 func armar_jogador(acao: Atleta.Acao) -> void:
 	if acao == Atleta.Acao.ATAQUE and jogador.no_chao():
 		return
+	# 2º toque no mesmo botão com a ação já armada: faz agora (manual), sem esperar.
+	if acao == acao_armada_jogador and acao != Atleta.Acao.ATAQUE and jogador.acao == Atleta.Acao.NENHUMA:
+		acao_armada_jogador = Atleta.Acao.NENHUMA
+		jogador.iniciar_acao(acao)
+		return
+	_dist_min_armada = INF
 	acao_armada_jogador = acao
 	_q_armada = -1.0
 	_janela_armada = jogador.controles.janela_armada_s
+
+
+## Batida manual da cortada (2º toque no ATAQUE no ar): o braço desce agora, sem esperar.
+## Se a bola não estiver ao alcance durante a batida, é ar.
+func bater_agora_jogador() -> void:
+	if jogador.estado != Atleta.Estado.AR or jogador.acao != Atleta.Acao.NENHUMA:
+		return
+	acao_armada_jogador = Atleta.Acao.NENHUMA
+	jogador.iniciar_acao(Atleta.Acao.ATAQUE)
 
 
 func _disparar_armado(dt: float) -> void:
@@ -405,18 +423,27 @@ func _disparar_armado(dt: float) -> void:
 	if no_ar and jogador.estado != Atleta.Estado.AR:
 		acao_armada_jogador = Atleta.Acao.NENHUMA
 		return
+	if bola.ativa:
+		var d := bola.fisica.posicao.distance_to(jogador.ponto_contato(acao_armada_jogador))
+		_dist_min_armada = minf(_dist_min_armada, d)
 	if not no_ar and _janela_armada <= 0.0:
 		acao_armada_jogador = Atleta.Acao.NENHUMA
 		if contexto.fase == ContextoJogo.Fase.BOLA_EM_JOGO:
-			mensagem.emit("Cedo! Aperte quando a bola estiver chegando", AVISO_CEDO_S)
+			if _dist_min_armada < DIST_AVISO_LONGE_M:
+				mensagem.emit("Longe! Chegue mais perto da bola", AVISO_CEDO_S)
+			else:
+				mensagem.emit("Cedo! Aperte quando a bola estiver chegando", AVISO_CEDO_S)
 		return
 	if not bola.ativa or jogador.acao != Atleta.Acao.NENHUMA:
 		return
 	var q := contato.qualidade(jogador, acao_armada_jogador, bola.fisica.posicao)
-	# Bate quando a qualidade começa a cair (passou do melhor ponto), já está ótima
-	# ou a janela está acabando com a bola ao alcance.
+	# Qualidade prevista no próximo passo: se vai cair (ou a bola vai sair do alcance),
+	# agora é o melhor ponto. Sem isso uma bola rápida atravessava o alcance sem batida.
+	var q_prox := contato.qualidade(jogador, acao_armada_jogador,
+		bola.fisica.posicao + bola.fisica.velocidade * dt)
+	# Bate no melhor ponto, se já está ótima ou se a janela está acabando com a bola ao alcance.
 	var acabando := not no_ar and _janela_armada <= dt * 2.0
-	if q >= 0.0 and (q >= jogador.controles.qualidade_disparo_imediato or q < _q_armada or acabando):
+	if q >= 0.0 and (q >= jogador.controles.qualidade_disparo_imediato or q_prox < q or q < _q_armada or acabando):
 		jogador.iniciar_acao(acao_armada_jogador)
 		acao_armada_jogador = Atleta.Acao.NENHUMA
 	_q_armada = q
