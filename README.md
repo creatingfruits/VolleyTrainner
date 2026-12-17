@@ -22,16 +22,22 @@ Foco em leitura de jogada, timing e decisão, com física, medidas e tempos do v
 |---|---|---|
 | Andar | Arraste o dedo na metade esquerda (o joystick aparece onde você tocar) | W A S D |
 | Olhar / mirar | Arraste na metade direita. A mira decide para onde vai a bola; um anel dourado no chão mostra onde ela vai cair | Mouse |
-| Saque | Escolha **BAIXO / CIMA / VIAGEM**, mire, **segure SACAR** (a barra enche) e **solte na faixa dourada**. O personagem lança e bate sozinho | L (segurar/soltar) |
-| Manchete | **MANCHETE** quando a bola estiver chegando: sai no melhor ponto e vai para o levantador (no 3º toque, para a mira) | J |
-| Levantamento | **TOQUE** quando a bola estiver chegando. Antes, escolha **FRENTE / COSTAS / 2ª BOLA** e a altura (**RÁPIDA / MÉDIA / ALTA**); sem escolher, vale para onde você olha | K |
-| Ataque | Corra para a rede, **segure ATAQUE** (carrega o pulo) e **solte** para saltar. No ar fica em câmera lenta: mire; a cortada sai sozinha no melhor ponto, ou **aperte ATAQUE de novo** para bater na hora | L |
-| Bloqueio | Perto da rede, parado, com a bola do adversário: o botão vira **BLOQUEIO** (segure e solte) | L |
-| Saltar | **SALTAR** (segurar = mais alto) | Espaço |
-| Peixinho | **PEIXINHO** na direção do joystick | Shift |
-| Chamar a bola | **MINHA!** | C |
+| Botões | Só um botão grande de **AÇÃO** (o nome muda: SACAR, RECEBER, LEVANTAR, PULAR, ATACAR, BATER, BLOQUEAR), o **MERGULHO** e até 2 botões pequenos que aparecem quando precisam (tipo de saque / altura e 2ª bola) | J / K / L / Espaço |
+| Saque | Troque o tipo no botão pequeno (**BAIXO / CIMA / VIAGEM**), mire, **segure SACAR** (a barra enche) e **solte na faixa dourada**. O personagem lança e bate sozinho | L (segurar/soltar) |
+| Manchete | **RECEBER** quando a bola estiver chegando (o tempo fica mais lento e o corpo é puxado de leve até a bola): sai no melhor ponto e vai para o levantador (no 3º toque, para a mira) | J |
+| Levantamento | **LEVANTAR** quando a bola estiver chegando. A direção vale para onde você **olha** (esquerda, direita, curta, de costas); os botões pequenos trocam a altura (**RÁPIDA / MÉDIA / ALTA**) e ligam a **2ª BOLA** | K |
+| Ataque | Corra para a rede, **segure PULAR/ATACAR** (carrega o pulo) e **solte** para saltar. No ar fica em câmera lenta: mire; a cortada sai sozinha no melhor ponto, ou **aperte BATER de novo** para bater na hora | L |
+| Bloqueio | Perto da rede, parado, com a bola do adversário: o botão de ação vira **BLOQUEAR** (segure e solte) | L |
+| Mergulho | **MERGULHO** na direção do joystick | Shift |
 
-O botão que pisca é a sugestão do momento (para aprender os comandos).
+O botão de ação pisca quando há uma jogada para fazer. Um **anel em volta da bola** mostra onde ela está e a distância até a sua mão (dourado = já dá para alcançar); com a bola fora da tela, uma seta aponta para ela.
+
+### Novidades da v0.6 (jogo mais legível, menos botões)
+- **Campo de visão maior** (90°): dá para ver a bola e a rede juntas, inclusive no salto.
+- **Bola maior** (só o desenho) e **anel guia em volta dela**, com a distância até a sua mão (dourado = já dá para alcançar). Bola fora da tela: uma **seta** na borda aponta para ela. Uma marca suave no chão mostra onde ela vai cair.
+- **Pulo mais alto** e a batida acontece mais **à frente do corpo** (a bola fica sempre na sua frente).
+- **Toque e manchete:** alcance maior, **câmera lenta** enquanto a bola chega e um **ímã de posição** que puxa o corpo de leve até o ponto certo. Ao apertar, você assume a bola ("minha!").
+- **Controles simplificados:** um único botão de **AÇÃO** que muda sozinho (SACAR, RECEBER, LEVANTAR, PULAR, ATACAR, BATER, BLOQUEAR), mais o **MERGULHO** e até 2 botões pequenos (tipo de saque / altura do levantamento e 2ª bola). A direção do levantamento vem do olhar.
 
 ### Novidades da v0.5.1 (correções)
 - Cortada, toque e manchete pegam bolas que passam um pouco longe da mão (antes passavam sem batida e o botão parecia travado).
