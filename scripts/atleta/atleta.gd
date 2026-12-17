@@ -48,6 +48,9 @@ var _pos_anterior := Vector3.ZERO
 var _pos_atual := Vector3.ZERO
 var _tempo_estado := 0.0
 var _segurava := false
+## Velocidade horizontal no começo da carga do salto: a passada conta por ela
+## (durante a carga o atleta freia, mas o embalo da corrida continua valendo).
+var _rapidez_inicio_carga := 0.0
 var _limites := AABB(Vector3(-8, 0, -14), Vector3(16, 10, 28))
 
 
@@ -172,6 +175,7 @@ func _atualizar_salto(dt: float) -> void:
 	if apertou and estado == Estado.CHAO:
 		_mudar_estado(Estado.CARREGANDO)
 		carga = 0.0
+		_rapidez_inicio_carga = Vector2(velocidade.x, velocidade.z).length()
 	if estado == Estado.CARREGANDO:
 		carga = minf(carga + dt / config.tempo_carga_max, 1.0)
 		if soltou:
@@ -186,7 +190,7 @@ func calcular_impulso(carga_salto: float, rapidez_horizontal: float) -> float:
 
 
 func _saltar() -> void:
-	var rapidez := Vector2(velocidade.x, velocidade.z).length()
+	var rapidez := maxf(Vector2(velocidade.x, velocidade.z).length(), _rapidez_inicio_carga)
 	impulso_salto = calcular_impulso(carga, rapidez)
 	salto_com_passada = rapidez > config.vel_max_frente * 0.35
 	velocidade.x *= config.conserva_horizontal_salto

@@ -8,11 +8,17 @@ signal mensagem(texto: String, duracao: float)
 signal placar_mudou(texto: String)
 signal partida_acabou(resumo: Dictionary)
 signal contato_feito(atleta: Atleta, acao: Atleta.Acao, qualidade: float)
+## Ponto marcado, com o que a interface precisa para explicar o lance.
+## tipo_ultimo/lado_ultimo: último toque (Arbitro.Tipo e lado); ponto_chao: onde a bola caiu.
+signal ponto_marcado(vencedor: int, motivo: int, descricao: String, tipo_ultimo: int, lado_ultimo: int,
+	ponto_chao: Vector3)
 
 const LADO_JOGADOR := 1
 ## Pausas (s) entre os momentos do rally.
 const PAUSA_PONTO := 2.2
 const PAUSA_PREPARACAO := 1.6
+## Quanto tempo (s) fica o aviso de que o jogador apertou cedo demais.
+const AVISO_CEDO_S := 1.2
 ## Onde fica o árbitro (som do apito): na lateral, alto, na linha da rede.
 const POS_ARBITRO := Vector3(-6.0, 2.6, 0.0)
 ## Distância entre dois passos ouvidos (m) e intensidade do passo parado/correndo.
@@ -52,6 +58,23 @@ var _proxima_fase := ContextoJogo.Fase.PREPARANDO_SAQUE
 var _mundo: Node
 ## Carregando o saque do jogador: true depois de lançar a bola.
 var _jogador_lancou := false
+## Ataque "armado" do jogador: no ar, a batida sai sozinha no melhor ponto (quando a qualidade para de subir).
+var acao_armada_jogador := Atleta.Acao.NENHUMA
+var _q_armada := -1.0
+var _janela_armada := 0.0
+var _jogador_passou := false
+## Saque do jogador: tipo escolhido (TipoSaque.Tipo), alvo, força e relógio do lançamento.
+var tipo_saque_jogador := TipoSaque.Tipo.FLUTUANTE
+var _saque_humano_ativo := false
+var _alvo_saque := Vector3.ZERO
+var _forca_saque := 0.0
+var _t_saque := 0.0
+var _t_carga_saque := -1.0
+var _t_salto_saque := -1.0
+## Escolhas do jogador para o levantamento (zeradas a cada toque): alvo (-1 = pelo olhar,
+## ou um LEV_*), altura (0 rápida, 1 média, 2 alta).
+var escolha_levantamento := -1
+var altura_levantamento := 1
 ## Sons da partida (opcional: a simulação sem tela roda sem som).
 var som: SomJogo
 var _chamada_anterior: Atleta
@@ -197,12 +220,14 @@ func _preparar_saque() -> void:
 	contexto.lado_posse = placar.sacador
 	_posicionar_todos()
 	_jogador_lancou = false
+	_saque_humano_ativo = false
+	escolha_levantamento = -1
 	bola.segurar(_mao_do_sacador())
 	_pausa = PAUSA_PREPARACAO
 	_proxima_fase = ContextoJogo.Fase.SAQUE
 	placar_mudou.emit(placar.texto_placar())
 	if contexto.sacador == jogador:
-		mensagem.emit("Seu saque: toque em SACAR para lançar a bola e de novo para bater", 3.5)
+		mensagem.emit("Seu saque: escolha o tipo, mire e SEGURE SACAR; solte na faixa dourada", 3.5)
 
 
 func _escolher_sacador(lado: int) -> Atleta:
@@ -247,6 +272,8 @@ func _physics_process(dt: float) -> void:
 		bola.segurar(_mao_do_sacador())
 	bola.avancar(dt)
 	_sons_do_passo()
+	_disparar_armado(dt)
+	_conduzir_saque_jogador(dt)
 	_verificar_contatos()
 	_verificar_rede_e_invasao()
 	if arbitro.rally_ativo:
@@ -286,16 +313,113 @@ func _entrar_fase(f: ContextoJogo.Fase) -> void:
 # ---------------- Saque do jogador ----------------
 
 ## Botão SACAR: primeiro lança a bola, depois bate (no ar = viagem; no chão = flutuante).
+## Saque do jogador com os valores padrão (meio da faixa dourada, na mira). Usado pelo teclado/testes.
 func jogador_sacar() -> void:
-	if contexto.fase != ContextoJogo.Fase.SAQUE or contexto.sacador != jogador:
+	var z := Contato.zona_ideal(tipo_saque_jogador)
+	jogador_soltar_saque(jogador.ponto_mirado(quadra), (z.x + z.y) * 0.5)
+
+
+func saque_lancado() -> bool:
+	return _jogador_lancou
+
+
+## Soltou o botão SACAR: lança a bola do jeito do tipo escolhido; a batida sai sozinha
+## quando a bola desce na altura de contato (na viagem o atleta também salta sozinho).
+func jogador_soltar_saque(alvo: Vector3, forca: float) -> void:
+	if contexto.fase != ContextoJogo.Fase.SAQUE or contexto.sacador != jogador or _jogador_lancou:
 		return
-	if not _jogador_lancou:
-		jogador.iniciar_acao(Atleta.Acao.SAQUE_LANCAR)
-		contato.lancar_saque(jogador, bola.fisica, false)
-		bola.relancada()
-		_jogador_lancou = true
-	else:
+	_alvo_saque = alvo
+	_forca_saque = forca
+	_t_saque = 0.0
+	_t_carga_saque = contato.inicio_carga_salto(tipo_saque_jogador, jogador)
+	_t_salto_saque = contato.atraso_salto(tipo_saque_jogador, jogador)
+	jogador.direcao_desejada = Vector3.ZERO
+	jogador.iniciar_acao(Atleta.Acao.SAQUE_LANCAR)
+	contato.iniciar_saque_humano(jogador, bola.fisica, tipo_saque_jogador)
+	bola.relancada()
+	_jogador_lancou = true
+	_saque_humano_ativo = true
+
+
+## A cada passo durante o saque do jogador: salto da viagem e batida automática.
+func _conduzir_saque_jogador(dt: float) -> void:
+	if not _saque_humano_ativo:
+		return
+	if contexto.fase != ContextoJogo.Fase.SAQUE:
+		_saque_humano_ativo = false
+		return
+	_t_saque += dt
+	if _t_salto_saque >= 0.0:
+		jogador.segurando_salto = _t_saque >= _t_carga_saque and _t_saque < _t_salto_saque
+	var f := bola.fisica
+	if f.velocidade.y < 0.0 and f.posicao.y <= Contato.altura_contato(tipo_saque_jogador, jogador):
+		_saque_humano_ativo = false
+		jogador.segurando_salto = false
 		jogador.iniciar_acao(Atleta.Acao.SAQUE_BATER)
+		contato.bater_saque_humano(jogador, f, tipo_saque_jogador, _alvo_saque, _forca_saque, _res)
+		_aplicar_contato(jogador)
+
+
+## Refaz o levantamento do jogador com a altura escolhida, mantendo onde ele ia cair
+## (o erro do toque continua valendo).
+func _ajustar_altura_levantamento() -> void:
+	var f := bola.fisica
+	var destino: Vector3 = f.prever_queda()["ponto"]
+	var apices := jogador.controles.apices_levantamento
+	var ap := maxf(apices[clampi(altura_levantamento, 0, apices.size() - 1)],
+		f.posicao.y + jogador.controles.folga_apice)
+	_res.velocidade = FisicaBola.resolver_por_altura(config_bola, quadra, f.posicao, destino, ap)
+	f.lancar(f.posicao, _res.velocidade, _res.giro, 0)
+
+
+## Bola de segunda / toque para o outro lado: trajetória baixa, logo acima da rede.
+func _baixar_bola_de_segunda() -> void:
+	var f := bola.fisica
+	var destino: Vector3 = f.prever_queda()["ponto"]
+	var ap := maxf(quadra.altura_rede + jogador.controles.folga_bola_de_segunda,
+		f.posicao.y + jogador.controles.folga_apice * 0.5)
+	_res.velocidade = FisicaBola.resolver_por_altura(config_bola, quadra, f.posicao, destino, ap)
+	f.lancar(f.posicao, _res.velocidade, _res.giro, 0)
+
+
+## Simulação sem tela (ferramentas): o texto do ponto vai pela mensagem, como antes.
+func autojogo_sem_interface() -> bool:
+	return ponto_marcado.get_connections().is_empty()
+
+
+## Arma a ação do jogador: a batida sai sozinha quando a bola chega no melhor ponto da mão.
+## Cortada só no ar (vale até aterrissar); manchete e toque valem por uma janela curta.
+func armar_jogador(acao: Atleta.Acao) -> void:
+	if acao == Atleta.Acao.ATAQUE and jogador.no_chao():
+		return
+	acao_armada_jogador = acao
+	_q_armada = -1.0
+	_janela_armada = jogador.controles.janela_armada_s
+
+
+func _disparar_armado(dt: float) -> void:
+	if acao_armada_jogador == Atleta.Acao.NENHUMA:
+		return
+	_janela_armada -= dt
+	var no_ar := acao_armada_jogador == Atleta.Acao.ATAQUE
+	if no_ar and jogador.estado != Atleta.Estado.AR:
+		acao_armada_jogador = Atleta.Acao.NENHUMA
+		return
+	if not no_ar and _janela_armada <= 0.0:
+		acao_armada_jogador = Atleta.Acao.NENHUMA
+		if contexto.fase == ContextoJogo.Fase.BOLA_EM_JOGO:
+			mensagem.emit("Cedo! Aperte quando a bola estiver chegando", AVISO_CEDO_S)
+		return
+	if not bola.ativa or jogador.acao != Atleta.Acao.NENHUMA:
+		return
+	var q := contato.qualidade(jogador, acao_armada_jogador, bola.fisica.posicao)
+	# Bate quando a qualidade começa a cair (passou do melhor ponto), já está ótima
+	# ou a janela está acabando com a bola ao alcance.
+	var acabando := not no_ar and _janela_armada <= dt * 2.0
+	if q >= 0.0 and (q >= jogador.controles.qualidade_disparo_imediato or q < _q_armada or acabando):
+		jogador.iniciar_acao(acao_armada_jogador)
+		acao_armada_jogador = Atleta.Acao.NENHUMA
+	_q_armada = q
 
 
 ## Chamado pelos bots via sinal: quando um bot começa o lançamento do saque.
@@ -319,13 +443,15 @@ func _verificar_contatos() -> void:
 		if a.acao == Atleta.Acao.NENHUMA or a.acao == Atleta.Acao.SAQUE_LANCAR:
 			continue
 		var alvo: Vector3 = cerebros[a].alvo_contato() if cerebros.has(a) else alvo_jogador(a.acao)
+		if a == jogador:
+			_jogador_passou = toque_passa_bola()
 		if contato.tentar(a, bola.fisica, alvo, _res):
 			_aplicar_contato(a)
 			return  # um contato por passo
 
 
 func _aplicar_contato(a: Atleta) -> void:
-	bola.fisica.lancar(bola.fisica.posicao, _res.velocidade, _res.giro, 0)
+	bola.fisica.lancar(bola.fisica.posicao, _res.velocidade, _res.giro, _res.semente)
 	bola.relancada()
 	var tipo := _tipo_arbitro(a, _res.acao)
 	if tipo == Arbitro.Tipo.SAQUE:
@@ -345,8 +471,17 @@ func _aplicar_contato(a: Atleta) -> void:
 	contexto.ultimo_toque = a
 	contexto.tipo_ultimo_toque = _res.acao
 	contexto.qualidade_ultimo_toque = _res.qualidade
-	if contexto.chamada == jogador and a == jogador:
-		contexto.chamada = null
+	if a.lado != jogador.lado:
+		escolha_levantamento = -1  # a bola foi para o outro lado: a escolha antiga não vale mais
+	if a == jogador:
+		if contexto.chamada == jogador:
+			contexto.chamada = null
+		if _res.acao == Atleta.Acao.TOQUE and not jogador.controlado_por_bot:
+			if _jogador_passou:
+				_baixar_bola_de_segunda()
+			else:
+				_ajustar_altura_levantamento()
+		escolha_levantamento = -1
 	var q: Dictionary = bola.fisica.prever_queda()
 	contexto.previsao_ponto = q["ponto"]
 	contexto.previsao_tempo = q["tempo"]
@@ -417,24 +552,76 @@ func alvo_jogador(acao: Atleta.Acao) -> Vector3:
 	return jogador.ponto_mirado(quadra)
 
 
-## Levantamento escolhido pelo olhar: esquerda → ponta esquerda, direita → ponta direita,
-## para trás → bola de fundo; olhando para o outro lado no 3º toque ou no ar perto da rede → passa a bola.
-func _alvo_toque_jogador() -> Vector3:
+## Nomes dos alvos de levantamento (mesma ordem de opcoes_levantamento()).
+const NOMES_LEVANTAMENTO := ["Ponta esquerda", "Ponta direita", "Fundo", "Meio (curta)"]
+const LEV_ESQUERDA := 0
+const LEV_DIREITA := 1
+const LEV_FUNDO := 2
+const LEV_FRENTE := 3
+## Escolha especial: passar a bola de segunda (toque/largada para o outro lado).
+const LEV_PASSAR := 4
+## Escolhas relativas ao corpo do levantador: a ponta da frente ou a de trás (de costas).
+const LEV_PARA_FRENTE := 5
+const LEV_DE_COSTAS := 6
+## Ângulo (graus, relativo à rede) que separa frente / lados / fundo na escolha pelo olhar.
+const ANGULO_LADO := 35.0
+const ANGULO_FUNDO := 150.0
+const ANGULO_PASSAR := 50.0
+## Posições dos alvos de levantamento (m): afastamento da lateral, distância da rede e fundo.
+const LEV_RECUO_LATERAL := 0.3
+const LEV_DIST_REDE := 0.6
+const LEV_DIST_FUNDO := 3.2
+const LEV_DIST_FRENTE := 0.4
+
+
+## Alvos de levantamento do time do jogador: [esquerda, direita, fundo, frente].
+func opcoes_levantamento() -> Array[Vector3]:
 	var lado := jogador.lado
-	var frente_rede := 0.0 if lado > 0 else 180.0
-	var rel := wrapf(jogador.yaw - frente_rede, -180.0, 180.0)
+	var x := (quadra.meia_largura() - LEV_RECUO_LATERAL) * lado
+	return [Vector3(-x, 0, LEV_DIST_REDE * lado), Vector3(x, 0, LEV_DIST_REDE * lado),
+		Vector3(0, 0, LEV_DIST_FUNDO * lado), Vector3(0, 0, LEV_DIST_FRENTE * lado)]
+
+
+## Toque do jogador passa a bola para o outro lado? (3º toque, ou no ar na rede olhando para ela).
+func toque_passa_bola() -> bool:
+	if escolha_levantamento == LEV_PASSAR:
+		return true
+	if escolha_levantamento >= 0:
+		return false
 	var no_ar_na_rede := not jogador.no_chao() and absf(jogador.posicao_fisica().z) < 1.5
-	if contexto.toques_lado >= 2 or (no_ar_na_rede and absf(rel) < 50.0):
+	return contexto.toques_lado >= 2 or (no_ar_na_rede and absf(_angulo_olhar_rede()) < ANGULO_PASSAR)
+
+
+## Qual levantamento o olhar escolhe agora (índice de opcoes_levantamento()).
+func indice_levantamento() -> int:
+	if escolha_levantamento == LEV_PARA_FRENTE or escolha_levantamento == LEV_DE_COSTAS:
+		# Virado para a esquerda (ou de frente para a rede, o padrão): a frente é a ponta esquerda.
+		var virado_esquerda := _angulo_olhar_rede() >= 0.0
+		var frente := LEV_ESQUERDA if virado_esquerda else LEV_DIREITA
+		var costas := LEV_DIREITA if virado_esquerda else LEV_ESQUERDA
+		return frente if escolha_levantamento == LEV_PARA_FRENTE else costas
+	if escolha_levantamento >= 0 and escolha_levantamento < LEV_PASSAR:
+		return escolha_levantamento
+	var rel := _angulo_olhar_rede()
+	if rel > ANGULO_LADO and rel < ANGULO_FUNDO:
+		return LEV_ESQUERDA
+	if rel < -ANGULO_LADO and rel > -ANGULO_FUNDO:
+		return LEV_DIREITA
+	if absf(rel) >= ANGULO_FUNDO:
+		return LEV_DIREITA  # olhando para trás: levanta de costas para a ponta direita
+	return LEV_FRENTE
+
+
+func _angulo_olhar_rede() -> float:
+	var frente_rede := 0.0 if jogador.lado > 0 else 180.0
+	return wrapf(jogador.yaw - frente_rede, -180.0, 180.0)
+
+
+## Levantamento escolhido pelo olhar (ou passa a bola, se for o caso).
+func _alvo_toque_jogador() -> Vector3:
+	if toque_passa_bola():
 		return jogador.ponto_mirado(quadra)
-	var larg := quadra.meia_largura()
-	if rel > 35.0 and rel < 150.0:
-		return Vector3(-(larg - 0.3) * lado, 0, 0.6 * lado)  # esquerda de quem olha a rede
-	if rel < -35.0 and rel > -150.0:
-		return Vector3((larg - 0.3) * lado, 0, 0.6 * lado)
-	if absf(rel) >= 150.0:
-		return Vector3(0, 0, 3.2 * lado)  # bola de fundo (pipe)
-	# Olhando para a rede: levanta para a frente (meio da rede, bola de tempo).
-	return Vector3(0, 0, 0.4 * lado)
+	return opcoes_levantamento()[indice_levantamento()]
 
 
 # ---------------- Pontos ----------------
@@ -447,12 +634,14 @@ func _ao_ponto(vencedor: int, motivo: int, descricao: String) -> void:
 		som.tocar_2d(SomJogo.PONTO if vencedor == LADO_JOGADOR else SomJogo.PONTO_PERDIDO)
 	placar.registrar_ponto(vencedor)
 	placar_mudou.emit(placar.texto_placar())
+	ponto_marcado.emit(vencedor, motivo, descricao, arbitro.ultimo_tipo, arbitro.ultimo_lado,
+		bola.fisica.ponto_chao)
 	# Depois do rally: dica de leitura do atacante (quando a bola atacada veio para o jogador).
-	var texto := descricao
 	if registro.feedback_leitura != "":
-		texto += "\n" + registro.feedback_leitura
+		mensagem.emit(registro.feedback_leitura, PAUSA_PONTO * 1.5)
 		registro.feedback_leitura = ""
-	mensagem.emit(texto, PAUSA_PONTO)
+	elif autojogo_sem_interface():
+		mensagem.emit(descricao, PAUSA_PONTO)
 	_pausa = PAUSA_PONTO
 	_proxima_fase = ContextoJogo.Fase.PREPARANDO_SAQUE
 
@@ -504,6 +693,8 @@ func _som_contato(a: Atleta, tipo: int) -> void:
 			evento = SomJogo.SAQUE_POR_BAIXO if por_baixo else SomJogo.SAQUE_FLUTUANTE
 	if tipo == Arbitro.Tipo.SAQUE and _res.acao != Atleta.Acao.SAQUE_BATER:
 		evento = SomJogo.SAQUE_FLUTUANTE
+	if _res.tipo_saque >= 0:
+		evento = SomJogo.SAQUE_POR_BAIXO if _res.tipo_saque == TipoSaque.Tipo.POR_BAIXO else SomJogo.SAQUE_FLUTUANTE
 	_tocar(evento, p, i)
 
 

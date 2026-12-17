@@ -4,3 +4,5 @@
 
 [resource]
 script = ExtResource("1")
+impulsao = 0.85
+carga_minima = 0.65

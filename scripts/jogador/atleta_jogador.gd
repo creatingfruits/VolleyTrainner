@@ -104,7 +104,8 @@ func ponto_mirado(quadra: ConfigQuadra) -> Vector3:
 	# Mantém do lado adversário (sinal oposto ao meu lado), mas deixa errar para fora.
 	var z_adv := -float(lado)
 	if signf(p.z) != z_adv:
-		p.z = z_adv * 1.0
+		# Mirando no próprio lado (olhando para baixo): leva a mira para o meio da quadra adversária.
+		p.z = z_adv * quadra.meio_comprimento() * 0.5
 	p.z = clampf(p.z, -fundo - 3.0, fundo + 3.0)
 	p.x = clampf(p.x, -quadra.meia_largura() - 3.0, quadra.meia_largura() + 3.0)
 	p.y = 0.0

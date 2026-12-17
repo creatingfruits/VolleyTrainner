@@ -28,6 +28,11 @@ func _init(config: ConfigGrafico) -> void:
 	_container_mundo.material = _material_pos()
 	var container_bola := _criar_container(1)
 	viewport_bola = container_bola.get_child(0)
+	# O viewport transparente já entrega cor com alfa pré-multiplicado: sem isso o que é
+	# semitransparente (rastro, anéis) fica escurecido.
+	var mistura := CanvasItemMaterial.new()
+	mistura.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
+	container_bola.material = mistura
 	viewport_bola.transparent_bg = true
 
 	camera_mundo = Camera3D.new()
@@ -67,10 +72,19 @@ func definir_fov(fov: float) -> void:
 	camera_bola.fov = fov
 
 
+## Tremor da câmera (impacto): deslocamento em metros e rotação em graus, somados aos olhos.
+var tremor_deslocamento := Vector3.ZERO
+var tremor_rotacao := Vector3.ZERO
+
+
 func _process(_delta: float) -> void:
 	if _olhos == null:
 		return
 	var t := _olhos.global_transform
+	if tremor_deslocamento != Vector3.ZERO or tremor_rotacao != Vector3.ZERO:
+		var r := tremor_rotacao * (PI / 180.0)
+		t.basis = t.basis * Basis.from_euler(r)
+		t.origin += t.basis * tremor_deslocamento
 	camera_mundo.global_transform = t
 	camera_bola.global_transform = t
 
