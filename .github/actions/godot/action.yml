@@ -2,7 +2,7 @@ name: Instalar Godot
 description: Baixa o Godot (com cache) e, opcionalmente, os modelos de exportação.
 inputs:
   version:
-    description: Versão do Godot (ex.: 4.8)
+    description: "Versão do Godot, por exemplo 4.8"
     required: true
   templates:
     description: "true para baixar os modelos de exportação (Android/Web)"
