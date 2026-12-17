@@ -17,6 +17,11 @@ func _capturar_todas() -> void:
 	var args := OS.get_cmdline_user_args()
 	var saida: String = args[0] if args.size() > 0 else "user://screenshots"
 	DirAccess.make_dir_recursive_absolute(saida)
+	# Marca o "Como jogar" como já visto para o print mostrar o menu (a tela tem print próprio).
+	var cfg := ConfigFile.new()
+	cfg.load("user://config.cfg")
+	cfg.set_value("tutorial", "como_jogar_visto", true)
+	cfg.save("user://config.cfg")
 	await _foto_cena("res://scenes/main.tscn", saida + "/01_menu.png")
 	await _fotos_partida(saida)
 	quit(0)
