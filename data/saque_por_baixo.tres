@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="TipoSaque" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/jogadas/tipo_saque.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+nome = "Por baixo"
+descricao = "Bola alta e lenta. O mais fácil: quase nunca erra."
+vel_min = 9.0
+vel_max = 17.0
+zona_ideal = Vector2(0.5, 0.8)
+giro_rps = 0.0
+folga_rede = 0.5
+fracao_altura_soltura = 0.62
+frente_soltura = 0.4
+altura_lancamento = 0.3
+contato_acima_da_cabeca = false
+fracao_altura_contato = 0.5
+recuo_alcance = 0.12
+frente_contato = 0.45
+lateral_mao = 0.1
+fracao_impulsao = 0.0
+raio_tolerancia = 0.6
+qualidade_minima = 0.15
+erro_alvo = 0.3
+erro_alvo_contato_ruim = 1.5
+erro_alvo_fora_zona = 3.0
+erro_elevacao = 2.0
+erro_elevacao_fora_zona = 6.0
+ruido_velocidade = 0.12

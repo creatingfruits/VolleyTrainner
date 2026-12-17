@@ -14,12 +14,40 @@ class Resultado:
 	var giro := Vector3.ZERO
 	var duracao := 0.0
 	var e_bloqueio := false
+	## Saque: semente da flutuação (lance a bola com ela) e tipo (TipoSaque.Tipo; -1 = outro contato).
+	var semente := 0
+	var tipo_saque := -1
 
 
 var cfg: ConfigContato
 var cfg_bola: ConfigBola
 var cfg_quadra: ConfigQuadra
 var rng := RandomNumberGenerator.new()
+## Tipo do saque lançado agora (TipoSaque.Tipo); -1 = deduzir pela postura no contato.
+var tipo_saque_atual := -1
+
+## Semente usada para MIRAR o saque; a bola é lançada com outra semente, então a
+## flutuação de verdade desvia um pouco do alvo (como no jogo real).
+const SEMENTE_MIRA_SAQUE := 1
+## Se a bola mirada cair curta demais, o atleta bate mais forte (dentro da zona ideal).
+const TENTATIVAS_MIRA_SAQUE := 16
+## Sem folga sobre a rede, reduz a velocidade por este fator e tenta de novo.
+const REDUCAO_FOLGA_SAQUE := 0.93
+## Bola de segurança (alvo curto): ápice acima da rede, subindo de tanto em tanto (m).
+const ALTURA_EXTRA_SAQUE_SEGURO := 0.6
+const AUMENTO_ALCANCE_SAQUE := 1.06
+const TOLERANCIA_ALCANCE_SAQUE := 0.5
+## Limite da velocidade "compensada" em relação à velocidade máxima do tipo.
+const LIMITE_COMPENSACAO_SAQUE := 1.15
+## Prévia da trajetória: um ponto a cada N passos da física e no máximo T segundos.
+const PASSOS_POR_PONTO_PREVIA := 3
+const TEMPO_MAX_PREVIA := 4.0
+## Tempo máximo simulado até o contato depois do lançamento (s).
+const TEMPO_MAX_LANCAMENTO := 3.0
+## Bola batida abaixo desta fração da altura do atleta (em pé) conta como saque por baixo.
+const FRACAO_ALTURA_SAQUE_POR_BAIXO := 0.75
+## Técnica 0 multiplica a qualidade por este fator (técnica 1 = 1).
+const FATOR_TECNICA_MIN := 0.55
 
 
 func _init(contato: ConfigContato, bola: ConfigBola, quadra: ConfigQuadra, semente := 0) -> void:
@@ -58,6 +86,8 @@ func tentar(atleta: Atleta, fisica: FisicaBola, alvo: Vector3, res: Resultado) -
 	res.giro = Vector3.ZERO
 	res.duracao = 0.0
 	res.e_bloqueio = a == Atleta.Acao.BLOQUEIO
+	res.semente = 0
+	res.tipo_saque = -1
 	match a:
 		Atleta.Acao.MANCHETE:
 			_manchete(atleta, fisica, alvo, q, cfg.apice_manchete, cfg.erro_manchete, res)
@@ -76,7 +106,13 @@ func tentar(atleta: Atleta, fisica: FisicaBola, alvo: Vector3, res: Resultado) -
 
 
 ## Lançamento da bola para o saque (a bola sai da mão para cima e um pouco à frente).
-func lancar_saque(atleta: Atleta, fisica: FisicaBola, saque_em_salto: bool) -> void:
+## Assinatura antiga (bots): sem 'tipo' mantém o lançamento de sempre e o tipo é deduzido
+## pela postura no contato. Com 'tipo' (TipoSaque.Tipo) usa o lançamento certo do tipo.
+func lancar_saque(atleta: Atleta, fisica: FisicaBola, saque_em_salto: bool, tipo := -1) -> void:
+	if tipo >= 0:
+		iniciar_saque_humano(atleta, fisica, tipo)
+		return
+	tipo_saque_atual = -1
 	var f := atleta.frente()
 	var mao := atleta.posicao_fisica() + f * 0.3 + Vector3(0, atleta.config.altura * 0.85, 0)
 	var vel := Vector3(0, cfg.vel_lancamento_saque, 0) + f * cfg.avanco_lancamento_saque
@@ -125,19 +161,39 @@ func _ataque(atleta: Atleta, fisica: FisicaBola, alvo: Vector3, q: float, res: R
 	res.velocidade = _golpe(fisica.posicao, destino, vel, res.giro, q)
 
 
+## Saque vindo do tentar() (bots). Se o lançamento disse o tipo (lancar_saque com 'tipo'),
+## usa o mesmo modelo do jogador com a força no meio da zona ideal e o erro pela qualidade.
+## Sem tipo (assinatura antiga), mantém o saque antigo dos bots, que é o calibrado nos testes
+## de equilíbrio dos bots.
 func _saque(atleta: Atleta, fisica: FisicaBola, alvo: Vector3, q: float, res: Resultado) -> void:
-	var vmax := atleta.config.saque_kmh_max / 3.6
+	if tipo_saque_atual >= 0:
+		_bater_saque(fisica.posicao, alvo, tipo_saque_atual, TipoSaque.dados(tipo_saque_atual).centro_zona(), q, res)
+		tipo_saque_atual = -1
+		return
+	res.tipo_saque = _deduzir_tipo_saque(atleta, fisica)
+	res.semente = 0  # sem sortear: não muda a sequência aleatória calibrada dos bots
+	var vmax := atleta.config.saque_kmh_max / TipoSaque.KMH_POR_MS
 	var destino := alvo + _erro(q, cfg.erro_saque)
 	destino.y = fisica.raio()
+	match res.tipo_saque:
+		TipoSaque.Tipo.VIAGEM:
+			# Viagem: em salto, com giro para frente e mais velocidade.
+			res.giro = _giro_para_frente(fisica.posicao, destino, cfg.giro_saque_viagem_rps)
+			res.velocidade = _golpe(fisica.posicao, destino, vmax * lerpf(0.8, 1.15, q), res.giro, q)
+		TipoSaque.Tipo.POR_BAIXO:
+			res.velocidade = FisicaBola.resolver_por_altura(cfg_bola, cfg_quadra, fisica.posicao, destino, cfg.apice_saque_por_baixo)
+		_:
+			# Flutuante: sem giro (a física aplica a flutuação).
+			res.velocidade = _golpe(fisica.posicao, destino, vmax * lerpf(0.75, 1.0, q), Vector3.ZERO, q)
+
+
+## Sem tipo escolhido: no ar = viagem; bola abaixo da cintura = por baixo; senão flutuante.
+func _deduzir_tipo_saque(atleta: Atleta, fisica: FisicaBola) -> int:
 	if not atleta.no_chao():
-		# Viagem: em salto, com giro para frente e mais velocidade.
-		res.giro = _giro_para_frente(fisica.posicao, destino, cfg.giro_saque_viagem_rps)
-		res.velocidade = _golpe(fisica.posicao, destino, vmax * lerpf(0.8, 1.15, q), res.giro, q)
-	elif fisica.posicao.y < atleta.config.altura * 0.75:
-		res.velocidade = FisicaBola.resolver_por_altura(cfg_bola, cfg_quadra, fisica.posicao, destino, cfg.apice_saque_por_baixo)
-	else:
-		# Flutuante: sem giro (a física aplica a flutuação).
-		res.velocidade = _golpe(fisica.posicao, destino, vmax * lerpf(0.75, 1.0, q), Vector3.ZERO, q)
+		return TipoSaque.Tipo.VIAGEM
+	if fisica.posicao.y < atleta.config.altura * FRACAO_ALTURA_SAQUE_POR_BAIXO:
+		return TipoSaque.Tipo.POR_BAIXO
+	return TipoSaque.Tipo.FLUTUANTE
 
 
 ## Contato bom (qualidade ≥ limite) garante passar a rede; contato ruim pode ir na rede.
@@ -194,3 +250,265 @@ static func mirar_por_cima_da_rede(cb: ConfigBola, cq: ConfigQuadra, origem: Vec
 static func _giro_para_frente(origem: Vector3, alvo: Vector3, rps: float) -> Vector3:
 	var dir := Vector3(alvo.x - origem.x, 0.0, alvo.z - origem.z).normalized()
 	return Vector3.UP.cross(dir) * rps * TAU
+
+
+# ================= Saque do jogador (tipos, força, mira) =================
+#
+# Fluxo em dois passos (jogo):
+#   1. soltou a carga  -> iniciar_saque_humano(atleta, fisica, tipo): lança a bola.
+#   2. bola descendo na altura_contato(tipo, atleta) -> bater_saque_humano(...).
+#   Viagem: segurar o salto a partir de inicio_carga_salto() e soltar em atraso_salto().
+# Ou tudo de uma vez: saque_humano(...).
+
+## Saque completo numa chamada (sem esperar o lançamento): põe a bola no ponto ideal
+## de contato e bate. Útil para testes e atalhos.
+func saque_humano(atleta: Atleta, fisica: FisicaBola, tipo: int, alvo: Vector3, forca: float, res: Resultado) -> void:
+	fisica.lancar(ponto_contato_saque(tipo, atleta), Vector3.ZERO, Vector3.ZERO, rng.randi())
+	_finalizar_saque_humano(atleta, fisica, tipo, alvo, forca, _fator_tecnica(atleta), res)
+
+
+## Passo 1: lança a bola do jeito certo para o tipo (da mão, até o ponto de contato).
+func iniciar_saque_humano(atleta: Atleta, fisica: FisicaBola, tipo: int) -> void:
+	var l := lancamento_saque(tipo, atleta)
+	fisica.lancar(l[0], l[1], Vector3.ZERO, rng.randi())
+	tipo_saque_atual = tipo
+
+
+## Passo 2: bate na bola onde ela estiver. A qualidade cai com a distância entre a bola e a
+## mão agora (no ar, se o atleta saltou); mesmo longe a bola sai da mão.
+## Preenche 'res' (lance a bola com res.velocidade, res.giro e res.semente) e já lança 'fisica'.
+func bater_saque_humano(atleta: Atleta, fisica: FisicaBola, tipo: int, alvo: Vector3, forca: float, res: Resultado) -> void:
+	var t := TipoSaque.dados(tipo)
+	var d := fisica.posicao.distance_to(mao_no_saque(tipo, atleta))
+	var posicao := maxf(1.0 - (d / t.raio_tolerancia) * (d / t.raio_tolerancia), t.qualidade_minima)
+	_finalizar_saque_humano(atleta, fisica, tipo, alvo, forca, posicao * _fator_tecnica(atleta), res)
+
+
+func _finalizar_saque_humano(atleta: Atleta, fisica: FisicaBola, tipo: int, alvo: Vector3, forca: float,
+		q: float, res: Resultado) -> void:
+	_bater_saque(fisica.posicao, alvo, tipo, forca, q, res)
+	res.houve = true
+	res.acao = Atleta.Acao.SAQUE_BATER
+	res.duracao = 0.0
+	res.e_bloqueio = false
+	fisica.lancar(fisica.posicao, res.velocidade, res.giro, res.semente)
+	atleta.encerrar_acao()
+	tipo_saque_atual = -1
+
+
+func _fator_tecnica(atleta: Atleta) -> float:
+	return lerpf(FATOR_TECNICA_MIN, 1.0, atleta.config.tecnica)
+
+
+## Núcleo do saque (jogador e bots): mira com erro e preenche 'res'.
+func _bater_saque(origem: Vector3, alvo: Vector3, tipo: int, forca: float, q: float, res: Resultado) -> void:
+	var t := TipoSaque.dados(tipo)
+	var fora := t.fora_da_zona(forca)
+	var erro_alvo := t.erro_alvo + (1.0 - q) * t.erro_alvo_contato_ruim + fora * t.erro_alvo_fora_zona
+	var mirado := alvo + Vector3(rng.randfn(0.0, erro_alvo), 0.0, rng.randfn(0.0, erro_alvo))
+	mirado.y = cfg_bola.raio()
+	var v := velocidade_saque_ideal(cfg_bola, cfg_quadra, origem, mirado, tipo, forca)
+	# Erro do ângulo de saída (sobe/desce): é o que manda na rede ou para fora.
+	var erro_angulo := deg_to_rad((1.0 - q) * t.erro_elevacao + fora * t.erro_elevacao_fora_zona)
+	var eixo := Vector3.UP.cross(Vector3(v.x, 0.0, v.z))
+	if eixo.length_squared() > FisicaBola.EPSILON:
+		v = v.rotated(eixo.normalized(), rng.randfn(0.0, erro_angulo))
+	v *= 1.0 + rng.randfn(0.0, t.ruido_velocidade * (1.0 - q + fora))
+	res.velocidade = v
+	res.giro = giro_saque(origem, mirado, tipo)
+	res.qualidade = q
+	res.tipo_saque = tipo
+	res.semente = rng.randi()
+	if res.semente == SEMENTE_MIRA_SAQUE:
+		res.semente += 1
+
+
+## Velocidade de saída sem erro nenhum. Dentro da zona ideal a bola cai no alvo (passando
+## a rede; se faltar alcance, o atleta bate mais forte). Fora da zona a direção é a da
+## borda da zona, mas a velocidade é a da força escolhida: fraca = curta/rede, forte = longa.
+static func velocidade_saque_ideal(cb: ConfigBola, cq: ConfigQuadra, origem: Vector3, alvo: Vector3,
+		tipo: int, forca: float) -> Vector3:
+	var t := TipoSaque.dados(tipo)
+	var destino := alvo
+	destino.y = cb.raio()
+	var f_ref := clampf(forca, t.zona_ideal.x, t.zona_ideal.y)
+	var giro := giro_saque(origem, destino, tipo)
+	var v := _mirar_saque(cb, cq, origem, destino, t.velocidade(f_ref), giro, t)
+	return v * (t.velocidade(forca) / t.velocidade(f_ref))
+
+
+## Mira do saque: passa a rede com folga (se não der, bate mais fraco, o que levanta a
+## trajetória) e alcança o alvo (se cair curto, bate mais forte até o limite do tipo).
+## Alvo curto demais para qualquer batida tensa: parábola mais alta (como uma "bola de segurança").
+static func _mirar_saque(cb: ConfigBola, cq: ConfigQuadra, origem: Vector3, destino: Vector3,
+		vel: float, giro: Vector3, t: TipoSaque) -> Vector3:
+	var sim := FisicaBola.new(cb, cq)
+	var limite := t.vel_max * LIMITE_COMPENSACAO_SAQUE
+	var exigida := cq.altura_rede + t.folga_rede
+	var pode_aumentar := true
+	for _i in TENTATIVAS_MIRA_SAQUE:
+		var v := FisicaBola.resolver_lancamento(cb, cq, origem, destino, vel, giro, SEMENTE_MIRA_SAQUE)
+		var r := _voo_saque(sim, origem, destino, v, giro)
+		if r.x < exigida:
+			pode_aumentar = false
+			vel *= REDUCAO_FOLGA_SAQUE
+		elif r.y > TOLERANCIA_ALCANCE_SAQUE and pode_aumentar and vel < limite:
+			vel = minf(vel * AUMENTO_ALCANCE_SAQUE, limite)
+		else:
+			return v
+	var apice := maxf(exigida, origem.y) + ALTURA_EXTRA_SAQUE_SEGURO
+	var v2 := Vector3.ZERO
+	for _i in TENTATIVAS_MIRA_SAQUE:
+		v2 = FisicaBola.resolver_por_altura(cb, cq, origem, destino, apice, giro, SEMENTE_MIRA_SAQUE)
+		if _voo_saque(sim, origem, destino, v2, giro).x >= exigida:
+			break
+		apice += ALTURA_EXTRA_SAQUE_SEGURO
+	return v2
+
+
+## Voa a bola até o chão (ou a rede). Devolve (altura ao cruzar a rede ou -1 se não cruzou
+## limpo entre as antenas, quanto faltou de alcance até o destino).
+static func _voo_saque(sim: FisicaBola, origem: Vector3, destino: Vector3, v: Vector3, giro: Vector3) -> Vector2:
+	sim.lancar(origem, v, giro, SEMENTE_MIRA_SAQUE)
+	var altura := -1.0
+	var tempo := 0.0
+	while tempo < TEMPO_MAX_PREVIA:
+		sim.passo(sim.cfg.dt_fisica)
+		tempo += sim.cfg.dt_fisica
+		if sim.teve_evento(FisicaBola.Evento.CRUZOU_REDE) and sim.cruzou_dentro:
+			altura = sim.ponto_cruzamento.y
+		if sim.teve_evento(FisicaBola.Evento.TOCOU_CHAO) or sim.teve_evento(FisicaBola.Evento.TOCOU_REDE):
+			break
+	var p := sim.posicao
+	var distancia := Vector2(destino.x - origem.x, destino.z - origem.z).length()
+	return Vector2(altura, distancia - Vector2(p.x - origem.x, p.z - origem.z).length())
+
+
+static func giro_saque(origem: Vector3, alvo: Vector3, tipo: int) -> Vector3:
+	var rps := TipoSaque.dados(tipo).giro_rps
+	if rps <= 0.0:
+		return Vector3.ZERO
+	return _giro_para_frente(origem, alvo, rps)
+
+
+## Lançamento do tipo: [ponto onde a bola sai da mão, velocidade]. A bola sobe até
+## altura_lancamento acima do contato e desce passando pelo ponto de contato.
+func lancamento_saque(tipo: int, atleta: Atleta) -> Array:
+	var t := TipoSaque.dados(tipo)
+	var base := atleta.posicao_fisica()
+	base.y = 0.0
+	var mao := base + atleta.frente() * t.frente_soltura + Vector3(0, atleta.config.altura * t.fracao_altura_soltura, 0)
+	var contato := ponto_contato_saque(tipo, atleta)
+	var vel := FisicaBola.resolver_por_altura(cfg_bola, cfg_quadra, mao, contato, contato.y + t.altura_lancamento)
+	return [mao, vel]
+
+
+## Altura (m, do chão) do contato ideal: cintura (por baixo), braço estendido (flutuante)
+## ou braço estendido no alto do salto com carga total, parado (viagem).
+static func altura_contato(tipo: int, atleta: Atleta) -> float:
+	var t := TipoSaque.dados(tipo)
+	if not t.contato_acima_da_cabeca:
+		return atleta.config.altura * t.fracao_altura_contato
+	return atleta.config.alcance_em_pe() - t.recuo_alcance + altura_salto(tipo, atleta)
+
+
+## Impulsão (m) que o atleta precisa no saque (0 = em pé): salto parado com carga total.
+static func altura_salto(tipo: int, atleta: Atleta) -> float:
+	return atleta.calcular_impulso(1.0, 0.0) * TipoSaque.dados(tipo).fracao_impulsao
+
+
+## Ponto ideal de contato no mundo, planejado a partir da posição (no chão) do atleta agora.
+static func ponto_contato_saque(tipo: int, atleta: Atleta) -> Vector3:
+	var base := atleta.posicao_fisica()
+	base.y = 0.0
+	return base + _deslocamento_mao(tipo, atleta) + Vector3(0, altura_contato(tipo, atleta), 0)
+
+
+## Onde a mão que bate está AGORA (segue o atleta no ar). Compare com a bola.
+static func mao_no_saque(tipo: int, atleta: Atleta) -> Vector3:
+	var p := atleta.posicao_fisica()
+	var em_pe := altura_contato(tipo, atleta) - altura_salto(tipo, atleta)
+	return p + _deslocamento_mao(tipo, atleta) + Vector3(0, em_pe, 0)
+
+
+static func _deslocamento_mao(tipo: int, atleta: Atleta) -> Vector3:
+	var t := TipoSaque.dados(tipo)
+	var f := atleta.frente()
+	var lado := f.cross(Vector3.UP) * (t.lateral_mao if atleta.config.destro else -t.lateral_mao)
+	return f * t.frente_contato + lado
+
+
+## Tempo (s) do lançamento até a bola descer na altura de contato (física de verdade).
+func tempo_ate_contato(tipo: int, atleta: Atleta) -> float:
+	var l := lancamento_saque(tipo, atleta)
+	var y := altura_contato(tipo, atleta)
+	var sim := FisicaBola.new(cfg_bola, cfg_quadra)
+	sim.lancar(l[0], l[1])
+	var t := 0.0
+	while t < TEMPO_MAX_LANCAMENTO:
+		sim.passo(cfg_bola.dt_fisica)
+		t += cfg_bola.dt_fisica
+		if sim.velocidade.y < 0.0 and sim.posicao.y <= y:
+			return t
+	return t
+
+
+## Viagem: quando (s depois do lançamento) soltar o salto para estar no alto na hora do
+## contato. -1 se o tipo é em pé.
+func atraso_salto(tipo: int, atleta: Atleta) -> float:
+	var h := altura_salto(tipo, atleta)
+	if h <= 0.0:
+		return -1.0
+	return tempo_ate_contato(tipo, atleta) - sqrt(2.0 * h / Atleta.GRAVIDADE)
+
+
+## Quando começar a segurar o salto (carga total leva config.tempo_carga_max). -1 se em pé.
+func inicio_carga_salto(tipo: int, atleta: Atleta) -> float:
+	var a := atraso_salto(tipo, atleta)
+	if a < 0.0:
+		return -1.0
+	return maxf(a - atleta.config.tempo_carga_max, 0.0)
+
+
+# ---------------- Ajudas para a interface ----------------
+
+static func nome(tipo: int) -> String:
+	return TipoSaque.nome_de(tipo)
+
+
+static func descricao(tipo: int) -> String:
+	return TipoSaque.descricao_de(tipo)
+
+
+static func zona_ideal(tipo: int) -> Vector2:
+	return TipoSaque.zona_ideal_de(tipo)
+
+
+static func velocidade_kmh(tipo: int, forca: float) -> float:
+	return TipoSaque.velocidade_kmh(tipo, forca)
+
+
+## Pontos da trajetória esperada (sem erro e sem flutuação) para desenhar a prévia.
+## O primeiro ponto é a origem; o último é onde a bola toca o chão. É caro (resolve a
+## mira): recalcule só quando alvo/força/tipo mudarem de verdade.
+static func prever_trajetoria(cb: ConfigBola, cq: ConfigQuadra, origem: Vector3, alvo: Vector3,
+		tipo: int, forca: float) -> PackedVector3Array:
+	var destino := alvo
+	destino.y = cb.raio()
+	var v := velocidade_saque_ideal(cb, cq, origem, destino, tipo, forca)
+	var sim := FisicaBola.new(cb, cq)
+	sim.flutuacao_ativa = false
+	sim.lancar(origem, v, giro_saque(origem, destino, tipo), SEMENTE_MIRA_SAQUE)
+	var pontos := PackedVector3Array([origem])
+	var t := 0.0
+	var n := 0
+	while t < TEMPO_MAX_PREVIA:
+		sim.passo(cb.dt_fisica)
+		t += cb.dt_fisica
+		n += 1
+		if sim.teve_evento(FisicaBola.Evento.TOCOU_CHAO):
+			pontos.append(sim.ponto_chao)
+			break
+		if n % PASSOS_POR_PONTO_PREVIA == 0:
+			pontos.append(sim.posicao)
+	return pontos

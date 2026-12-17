@@ -32,6 +32,8 @@ extends Resource
 @export_range(0.0, 1.0, 0.01) var qualidade_garante_rede := 0.45
 
 @export_group("Saque")
+## Saque antigo dos bots (lancar_saque sem 'tipo'). Os tipos novos (por baixo, flutuante,
+## viagem) ficam em data/saque_*.tres (TipoSaque).
 @export var vel_lancamento_saque := 5.2
 @export var avanco_lancamento_saque := 0.35
 @export var erro_saque := 3.0
