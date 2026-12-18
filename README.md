@@ -27,10 +27,19 @@ Foco em leitura de jogada, timing e decisão, com física, medidas e tempos do v
 | Manchete | **RECEBER** quando a bola estiver chegando (o tempo fica mais lento e o corpo é puxado de leve até a bola): sai no melhor ponto e vai para o levantador (no 3º toque, para a mira) | J |
 | Levantamento | **LEVANTAR** quando a bola estiver chegando. A direção vale para onde você **olha** (esquerda, direita, curta, de costas); os botões pequenos trocam a altura (**RÁPIDA / MÉDIA / ALTA**) e ligam a **2ª BOLA** | K |
 | Ataque | Corra para a rede, **segure PULAR/ATACAR** (carrega o pulo) e **solte** para saltar. No ar fica em câmera lenta: mire; a cortada sai sozinha no melhor ponto, ou **aperte BATER de novo** para bater na hora | L |
-| Bloqueio | Perto da rede, parado, com a bola do adversário: o botão de ação vira **BLOQUEAR** (segure e solte) | L |
+| Bloqueio | Perto da rede com a bola do adversário (pode andar de lado): o botão de ação vira **BLOQUEAR** (segure e solte) | L |
+| Pedir a bola | Atacante: **BOLA!** (ou correr para a rede depois do passe) e o levantador procura você | — |
 | Mergulho | **MERGULHO** na direção do joystick | Shift |
 
 O botão de ação pisca quando há uma jogada para fazer. Um **anel em volta da bola** mostra onde ela está e a distância até a sua mão (dourado = já dá para alcançar); com a bola fora da tela, uma seta aponta para ela.
+
+### Novidades da v0.9
+
+- O levantador **levanta para você**: antes quase nunca, agora divide o jogo e prioriza quem pede **BOLA!** (botão ou correndo para a rede). Aviso **SUA BOLA!** e marca **IR ATACAR** no chão.
+- Jogadas combinadas nos dois times: bola de **meia**, bola de **tempo** (rápida na frente ou nas costas do levantador) e **isca** correndo no meio; o levantador alterna os atacantes.
+- Bloqueio do levantador andando de lado na rede não vira mais cortada.
+- Animações novas (passada com braços, pouso amortecido, bloqueio invadindo, passinho lateral, comemorações variadas), bola que amassa ao bater, feixes de luz nos postes, poeira corrigida, pausa de impacto na cortada forte.
+- Correções: bola que voltava pela fita dava 3 toques novos, saque flutuante do jogador, sacador trocava a cada ponto, recepções contadas a mais nas estatísticas.
 
 ### Novidades da v0.8
 

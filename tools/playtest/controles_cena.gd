@@ -250,6 +250,30 @@ func test_segurar_ataque_correndo_mantem_a_passada() -> void:
 
 # ------------------------------------------------------------------ Bloqueio
 
+## BUG (dono): o levantador andando de lado na rede para acompanhar o atacante saltava "com
+## passada" e o pulo virava cortada (a bola ia para cima). Com a bola do adversário é bloqueio.
+func test_bloqueio_andando_de_lado_na_rede() -> void:
+	_montar(ContextoJogo.Papel.LEVANTADOR)
+	_bola_deles(2)
+	_por(Vector3(1.5, 0, 0.6), 0.0)
+	modo.bola.fisica.posicao = Vector3(-1.0, 3.5, -2.0)  # bola levantada do lado deles
+	for i in 40:  # anda de lado ~0,3 s (deslocamento de bloqueio)
+		cena.controles.vetor_mover = Vector2(-1, 0)
+		_passo()
+	cena._ao_apertar(&"ataque")
+	for i in 15:
+		cena.controles.vetor_mover = Vector2(-1, 0)
+		_passo()
+	cena._ao_soltar(&"ataque")
+	cena.controles.vetor_mover = Vector2.ZERO
+	_passo(3)
+	verificar(jog.salto_com_passada, "saltou em movimento (antes isso virava cortada)")
+	verificar_igual(jog.acao, Atleta.Acao.BLOQUEIO, "pulo na rede com a bola do adversário é bloqueio")
+	verificar(modo.acao_armada_jogador != Atleta.Acao.ATAQUE, "não arma cortada")
+	_ate_aterrissar()
+	_desmontar()
+
+
 func test_bloqueio_perto_da_rede_contra_ataque_adversario() -> void:
 	_montar(ContextoJogo.Papel.LEVANTADOR)
 	_bola_deles(2)

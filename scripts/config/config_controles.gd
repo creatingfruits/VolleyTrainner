@@ -48,6 +48,13 @@ extends Resource
 @export var escala_bola_por_metro := 0.035
 @export var escala_bola_max := 2.4
 
+@export_group("Impacto")
+## Pausa de impacto (hit-stop): na cortada forte e no bloqueio de ponto o jogo quase congela
+## por este tempo real (s), para a batida ter peso. 0 desliga.
+@export var pausa_impacto_s := 0.07
+## Velocidade do tempo durante a pausa de impacto (0 = congela).
+@export_range(0.0, 1.0, 0.01) var escala_pausa_impacto := 0.08
+
 @export_group("Pedir a bola")
 ## Atacante correndo para a rede (m/s na direção dela) depois do 1º toque do time pede a bola
 ## sozinho ("BOLA!"), como no vôlei de verdade. false = só pelo botão.

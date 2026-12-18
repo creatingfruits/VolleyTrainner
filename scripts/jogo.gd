@@ -80,10 +80,18 @@ const DIST_REDE_BLOQUEIO := 1.3
 ## Segurando o botão de levantar por este tempo (s), o jogador carrega o pulo (levantamento no ar).
 const TEMPO_PULO_LEVANTE := 0.22
 const FRACAO_VEL_BLOQUEIO := 0.35
+## Com a bola do adversário, o pulo é bloqueio até DIST_REDE_BLOQUEIO × isto (m) da rede.
+const FATOR_ZONA_BLOQUEIO := 1.5
+## Bola já este tanto (m) dentro do nosso lado: aí o pulo na rede é ataque (bola de graça).
+const DIST_BOLA_NOSSO_LADO_M := 0.3
+## ...e vindo para o nosso fundo a mais que isto (m/s).
+const VEL_BOLA_VINDO_MS := 0.5
 ## Distância da rede (m) do marcador de bloqueio.
 const DIST_MARCADOR_BLOQUEIO := 0.5
 const COR_OPCAO := Color(0.78, 0.82, 0.95, 0.55)
 var _tempo_msg := 0.0
+## Tempo real (s) que ainda falta da pausa de impacto (cortada forte / bloqueio de ponto).
+var _pausa_impacto := 0.0
 var _camada: CanvasLayer
 
 
@@ -127,6 +135,7 @@ func _ready() -> void:
 	jogador.aterrissou.connect(_ao_aterrissar)
 	modo.mensagem.connect(_mostrar)
 	modo.partida_acabou.connect(_mostrar_resumo)
+	modo.jogada_especial.connect(_ao_jogada_especial)
 	_criar_marcadores(mundo)
 	_criar_interface()
 	feedback = FeedbackJogo.new()
@@ -344,6 +353,14 @@ func _ao_saltar(_impulso: float) -> void:
 		modo.armar_jogador(Atleta.Acao.TOQUE)
 
 
+## Pausa de impacto nas batidas mais fortes (não vale no autojogo, que acelera o tempo).
+func _ao_jogada_especial(tipo: StringName, _a: Atleta, _p: Vector3) -> void:
+	if Sessao.autojogo or controles_cfg.pausa_impacto_s <= 0.0:
+		return
+	if tipo == &"cortada_forte" or tipo == &"bloqueio_ponto":
+		_pausa_impacto = controles_cfg.pausa_impacto_s
+
+
 func _ao_aterrissar() -> void:
 	_salto_de_ataque = false
 	_salto_para_levantar = false
@@ -355,7 +372,7 @@ func _ao_aterrissar() -> void:
 func _hora_de_bloquear() -> bool:
 	var c := modo.contexto
 	return c.fase == ContextoJogo.Fase.BOLA_EM_JOGO and c.lado_posse == -jogador.lado \
-		and c.toques_lado >= 2 and absf(jogador.posicao_fisica().z) < DIST_REDE_BLOQUEIO * 1.5
+		and c.toques_lado >= 2 and absf(jogador.posicao_fisica().z) < DIST_REDE_BLOQUEIO * FATOR_ZONA_BLOQUEIO
 
 
 ## Onde bloquear: na rede, na frente do adversário mais perto da bola (o provável atacante).
@@ -467,10 +484,21 @@ func _armar_no_ar() -> void:
 		modo.armar_jogador(Atleta.Acao.ATAQUE)
 
 
-## O botão de ataque vira BLOQUEIO: perto da rede, parado (ou sem passada) e a bola é do adversário.
+## O botão de ataque vira BLOQUEIO: bola do adversário e o jogador junto da rede, mesmo andando
+## de lado para acompanhar o atacante (antes, qualquer deslocamento virava "passada" e o pulo
+## armava uma cortada, que mandava a bola para cima). Só é ataque se a bola já passou para o
+## nosso lado (bola de graça na rede) ou se não é do adversário.
 func _vai_bloquear() -> bool:
-	return _perto_rede_parado() and modo.contexto.lado_posse == -jogador.lado \
-		and modo.contexto.fase == ContextoJogo.Fase.BOLA_EM_JOGO
+	var c := modo.contexto
+	if c.fase != ContextoJogo.Fase.BOLA_EM_JOGO or c.lado_posse != -jogador.lado:
+		return false
+	if absf(jogador.posicao_fisica().z) >= DIST_REDE_BLOQUEIO * FATOR_ZONA_BLOQUEIO:
+		return false
+	# Bola de graça: já passou para o nosso lado e continua vindo para cá → é ataque.
+	var f := bola.fisica
+	var de_graca := f.posicao.z * jogador.lado > DIST_BOLA_NOSSO_LADO_M \
+		and f.velocidade.z * jogador.lado > VEL_BOLA_VINDO_MS
+	return not de_graca
 
 
 func _jogador_sacando() -> bool:
@@ -517,7 +545,8 @@ func _process(delta: float) -> void:
 	_atualizar_pulo_de_levantar()
 	# Rede de segurança: pulo "segurado" sem nenhum dedo nos botões de pulo/ataque solta sozinho
 	# (o saque em viagem salta sozinho e fica de fora).
-	if jogador.segurando_salto and not _segurados.has(&"ataque") and not _segurados.has(&"saltar") \
+	# (Com o bot no controle do atleta do jogador, quem segura o pulo é o cérebro dele.)
+	if not jogador.controlado_por_bot and jogador.segurando_salto and not _segurados.has(&"ataque") and not _segurados.has(&"saltar") \
 			and not modo._saque_humano_ativo and _id_acao_ativa == &"":
 		jogador.segurando_salto = false
 	jogador.entrada_mover = controles.vetor_mover
@@ -656,6 +685,10 @@ func _acao_do_guia() -> Atleta.Acao:
 func _atualizar_camera_lenta() -> void:
 	if Sessao.autojogo:
 		return  # simulação acelerada controla o tempo sozinha
+	if _pausa_impacto > 0.0:
+		_pausa_impacto -= _dt_real
+		Engine.time_scale = controles_cfg.escala_pausa_impacto if _pausa_impacto > 0.0 else 1.0
+		return
 	var armada := modo.acao_armada_jogador
 	var alvo := 1.0
 	if armada == Atleta.Acao.ATAQUE:

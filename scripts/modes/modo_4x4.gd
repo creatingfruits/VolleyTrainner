@@ -24,6 +24,8 @@ const LADO_JOGADOR := 1
 ## Pausas (s) entre os momentos do rally.
 const PAUSA_PONTO := 2.2
 const PAUSA_PREPARACAO := 1.6
+## Atraso máximo (s) da comemoração/lamento de cada atleta depois do ponto (reação em cascata).
+const ATRASO_MAX_REACAO_S := 0.25
 ## Quanto tempo (s) fica o aviso de que o jogador apertou cedo demais.
 const AVISO_CEDO_S := 1.2
 ## Cortada acima desta velocidade da bola (m/s) conta como "cortada forte" (som/efeito).
@@ -107,6 +109,9 @@ var escolha_levantamento := -1
 var altura_levantamento := 1
 ## Sons da partida (opcional: a simulação sem tela roda sem som).
 var som: SomJogo
+## Posição de cada time na ordem de saque e o lado que sacou o rally anterior.
+var _indice_saque := {1: -1, -1: -1}
+var _lado_saque_anterior := 0
 var _chamada_anterior: Atleta
 var _passos_acumulados := {}  # Atleta -> metros andados desde o último passo
 
@@ -262,9 +267,12 @@ func _preparar_saque() -> void:
 
 
 func _escolher_sacador(lado: int) -> Atleta:
-	# Cada time segue a própria ordem de saque; avança quando o time recupera o saque.
-	var total := placar.pontos_a + placar.pontos_b
-	return contexto.atleta_com_papel(lado, formacao.papel_sacador(total))
+	# Cada time segue a própria ordem de saque; avança só quando o time recupera o saque
+	# (quem ganha o ponto sacando continua sacando).
+	if lado != _lado_saque_anterior:
+		_indice_saque[lado] += 1
+		_lado_saque_anterior = lado
+	return contexto.atleta_com_papel(lado, formacao.papel_sacador(_indice_saque[lado]))
 
 
 ## Entre um rally e outro, todos vão (num corte) para as posições de saque/recepção.
@@ -635,7 +643,7 @@ func _aplicar_contato(a: Atleta) -> void:
 	var q: Dictionary = bola.fisica.prever_queda()
 	contexto.previsao_ponto = q["ponto"]
 	contexto.previsao_tempo = q["tempo"]
-	_registrar_recepcao(a, tipo)
+	_registrar_recepcao(a, tipo, acao_anterior)
 	registro.ao_contato(a, _res, tipo, u, acao_anterior, bola.fisica)
 	for c in cerebros.values():
 		c.notificar_contato(a, _res.acao, _res.qualidade)
@@ -645,6 +653,15 @@ func _aplicar_contato(a: Atleta) -> void:
 	_emitir_jogada_especial(a)
 	if a == jogador:
 		mensagem.emit(_texto_qualidade(_res.qualidade), 1.2)
+
+
+func _reagir(corpo: CorpoAtleta, ganhou: bool) -> void:
+	if not is_instance_valid(corpo) or contexto.fase != ContextoJogo.Fase.PONTO:
+		return
+	if ganhou:
+		corpo.comemorar(PAUSA_PONTO)
+	else:
+		corpo.lamentar(PAUSA_PONTO)
 
 
 ## Um bot do time levantou para o jogador: avisa (a bola é dele, hora de atacar).
@@ -702,13 +719,13 @@ func _tipo_arbitro(a: Atleta, acao: Atleta.Acao) -> int:
 
 
 ## Recepção do saque: nota A/B/C pela distância até a zona do levantador.
-func _registrar_recepcao(a: Atleta, tipo: int) -> void:
+func _registrar_recepcao(a: Atleta, tipo: int, acao_anterior: Atleta.Acao) -> void:
 	if contexto.toques_lado != 1 or a.lado == contexto.lado_sacador:
 		return
 	if tipo != Arbitro.Tipo.MANCHETE and tipo != Arbitro.Tipo.TOQUE and tipo != Arbitro.Tipo.PEIXINHO:
 		return
-	if arbitro.ultimo_tipo != Arbitro.Tipo.SAQUE and contexto.toques_lado == 1:
-		pass
+	if acao_anterior != Atleta.Acao.SAQUE_BATER:
+		return  # só o 1º toque depois do saque é recepção (defesa no meio do rally não conta)
 	var d := Vector2(contexto.previsao_ponto.x - zona_levantador(a.lado).x,
 		contexto.previsao_ponto.z - zona_levantador(a.lado).z).length()
 	var nota := "A" if d < 1.5 else ("B" if d < 3.0 else "C")
@@ -835,12 +852,11 @@ func _ao_ponto(vencedor: int, motivo: int, descricao: String) -> void:
 			and contexto.ultimo_toque != null:
 		jogada_especial.emit(&"bloqueio_quebrado", contexto.ultimo_toque, bola.fisica.ponto_chao)
 	# Reações dos bonecos: quem ganhou comemora, quem perdeu lamenta.
+	# Cada um reage com um atrasinho diferente (ninguém reage no mesmo quadro que o outro).
 	for at in corpos:
 		if is_instance_valid(at) and is_instance_valid(corpos[at]):
-			if at.lado == vencedor:
-				corpos[at].comemorar(PAUSA_PONTO)
-			else:
-				corpos[at].lamentar(PAUSA_PONTO)
+			var atraso := randf() * ATRASO_MAX_REACAO_S
+			get_tree().create_timer(atraso, false).timeout.connect(_reagir.bind(corpos[at], at.lado == vencedor))
 	# Depois do rally: dica de leitura do atacante (quando a bola atacada veio para o jogador).
 	if registro.feedback_leitura != "":
 		mensagem.emit(registro.feedback_leitura, PAUSA_PONTO * 1.5)

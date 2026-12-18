@@ -60,6 +60,11 @@ func test_segurar_ataque_correndo_mantem_a_passada() -> void:
 	_conferir("test_segurar_ataque_correndo_mantem_a_passada")
 
 
+## BUG (dono): levantador andando de lado na rede saltava e o pulo virava cortada.
+func test_bloqueio_andando_de_lado_na_rede() -> void:
+	_conferir("test_bloqueio_andando_de_lado_na_rede")
+
+
 func test_bloqueio_perto_da_rede_contra_ataque_adversario() -> void:
 	_conferir("test_bloqueio_perto_da_rede_contra_ataque_adversario")
 
