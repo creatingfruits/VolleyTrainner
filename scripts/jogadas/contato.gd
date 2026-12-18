@@ -17,6 +17,8 @@ class Resultado:
 	## Saque: semente da flutuação (lance a bola com ela) e tipo (TipoSaque.Tipo; -1 = outro contato).
 	var semente := 0
 	var tipo_saque := -1
+	## Saque: multiplicador da flutuação da bola (lance com FisicaBola.lancar(..., semente, fator)).
+	var fator_flutuacao := 1.0
 	## Ataque: força usada (0–1), se foi finta e o efeito (OpcoesAtaque.Efeito).
 	var forca := 1.0
 	var finta := false
@@ -36,18 +38,32 @@ var opcoes_ataque: OpcoesAtaque = null
 ## Semente usada para MIRAR o saque; a bola é lançada com outra semente, então a
 ## flutuação de verdade desvia um pouco do alvo (como no jogo real).
 const SEMENTE_MIRA_SAQUE := 1
+## A mira e a prévia do saque simulam com passo maior que o da física (mais leve; erro de
+## poucos cm): multiplicadores do dt_fisica.
+const MULT_PASSO_MIRA_SAQUE := 2.0
+const MULT_PASSO_PREVIA := 3.0
+## Busca da direção do saque: iterações, tolerância (m) e passo máximo da elevação (graus).
+const ITERACOES_DIRECAO_SAQUE := 10
+## Bola de segurança: quantas vezes aumenta a velocidade quando faltou alcance.
+const TENTATIVAS_ALCANCE_LOB := 5
+## Bola de segurança: erro de alcance (m) aceito; acima disso tenta outro ápice.
+const TOLERANCIA_LOB_SAQUE := 0.25
+## Bola de segurança: erro (m) somado ao candidato que não passa a rede com folga.
+const PENALIDADE_REDE_LOB := 5.0
+const TOLERANCIA_DIRECAO_SAQUE := 0.04
+const PASSO_INICIAL_ELEVACAO_GRAUS := 1.0
+const PASSO_MAX_ELEVACAO_GRAUS := 8.0
 ## Se a bola mirada cair curta demais, o atleta bate mais forte (dentro da zona ideal).
-const TENTATIVAS_MIRA_SAQUE := 16
+const TENTATIVAS_MIRA_SAQUE := 12
 ## Sem folga sobre a rede, reduz a velocidade por este fator e tenta de novo.
-const REDUCAO_FOLGA_SAQUE := 0.93
+const REDUCAO_FOLGA_SAQUE := 0.9
 ## Bola de segurança (alvo curto): ápice acima da rede, subindo de tanto em tanto (m).
 const ALTURA_EXTRA_SAQUE_SEGURO := 0.6
 const AUMENTO_ALCANCE_SAQUE := 1.06
 const TOLERANCIA_ALCANCE_SAQUE := 0.5
 ## Limite da velocidade "compensada" em relação à velocidade máxima do tipo.
 const LIMITE_COMPENSACAO_SAQUE := 1.15
-## Prévia da trajetória: um ponto a cada N passos da física e no máximo T segundos.
-const PASSOS_POR_PONTO_PREVIA := 3
+## Prévia da trajetória: no máximo T segundos.
 const TEMPO_MAX_PREVIA := 4.0
 ## Tempo máximo simulado até o contato depois do lançamento (s).
 const TEMPO_MAX_LANCAMENTO := 3.0
@@ -95,6 +111,7 @@ func tentar(atleta: Atleta, fisica: FisicaBola, alvo: Vector3, res: Resultado) -
 	res.e_bloqueio = a == Atleta.Acao.BLOQUEIO
 	res.semente = 0
 	res.tipo_saque = -1
+	res.fator_flutuacao = 1.0
 	res.forca = 1.0
 	res.finta = false
 	res.efeito = 0
@@ -354,6 +371,7 @@ func _bater_saque(origem: Vector3, alvo: Vector3, tipo: int, forca: float, q: fl
 	var mirado := alvo + Vector3(rng.randfn(0.0, erro_alvo), 0.0, rng.randfn(0.0, erro_alvo))
 	mirado.y = cfg_bola.raio()
 	var v := velocidade_saque_ideal(cfg_bola, cfg_quadra, origem, mirado, tipo, forca)
+	res.fator_flutuacao = t.fator_flutuacao
 	# Erro do ângulo de saída (sobe/desce): é o que manda na rede ou para fora.
 	var erro_angulo := deg_to_rad((1.0 - q) * t.erro_elevacao + fora * t.erro_elevacao_fora_zona)
 	var eixo := Vector3.UP.cross(Vector3(v.x, 0.0, v.z))
@@ -386,48 +404,136 @@ static func velocidade_saque_ideal(cb: ConfigBola, cq: ConfigQuadra, origem: Vec
 ## Mira do saque: passa a rede com folga (se não der, bate mais fraco, o que levanta a
 ## trajetória) e alcança o alvo (se cair curto, bate mais forte até o limite do tipo).
 ## Alvo curto demais para qualquer batida tensa: parábola mais alta (como uma "bola de segurança").
+## A mira ignora a flutuação (a bola real oscila em volta do ponto mirado).
 static func _mirar_saque(cb: ConfigBola, cq: ConfigQuadra, origem: Vector3, destino: Vector3,
 		vel: float, giro: Vector3, t: TipoSaque) -> Vector3:
 	var sim := FisicaBola.new(cb, cq)
 	var limite := t.vel_max * LIMITE_COMPENSACAO_SAQUE
 	var exigida := cq.altura_rede + t.folga_rede
 	var pode_aumentar := true
+	var elevacao := NAN
+	# Contato mais baixo que a rede (por baixo): só passa em parábola alta.
+	if origem.y < cq.altura_rede:
+		return _lob_saque(sim, cb, cq, origem, destino, giro, exigida)
 	for _i in TENTATIVAS_MIRA_SAQUE:
-		var v := FisicaBola.resolver_lancamento(cb, cq, origem, destino, vel, giro, SEMENTE_MIRA_SAQUE)
-		var r := _voo_saque(sim, origem, destino, v, giro)
-		if r.x < exigida:
+		var r := _direcao_saque(sim, cb, cq, origem, destino, vel, giro, elevacao)
+		var v: Vector3 = r[0]
+		elevacao = asin(clampf(v.y / vel, -1.0, 1.0))
+		if r[1] < exigida or (r[3] > TOLERANCIA_LOB_SAQUE and r[2] <= 0.0):
+			# Sem folga na rede, ou passou do alvo mesmo na elevação mais baixa: bate mais fraco.
 			pode_aumentar = false
 			vel *= REDUCAO_FOLGA_SAQUE
-		elif r.y > TOLERANCIA_ALCANCE_SAQUE and pode_aumentar and vel < limite:
+		elif r[2] > TOLERANCIA_ALCANCE_SAQUE and pode_aumentar and vel < limite:
 			vel = minf(vel * AUMENTO_ALCANCE_SAQUE, limite)
 		else:
 			return v
+	return _lob_saque(sim, cb, cq, origem, destino, giro, exigida)
+
+
+## Bola de segurança: parábola alta (ramo alto da elevação) com ápice acima da rede, subindo
+## o ápice até passar com folga. Usa a mesma busca rápida da direção.
+static func _lob_saque(sim: FisicaBola, cb: ConfigBola, cq: ConfigQuadra, origem: Vector3,
+		destino: Vector3, giro: Vector3, exigida: float) -> Vector3:
 	var apice := maxf(exigida, origem.y) + ALTURA_EXTRA_SAQUE_SEGURO
-	var v2 := Vector3.ZERO
+	var distancia := Vector2(destino.x - origem.x, destino.z - origem.z).length()
+	var melhor := Vector3.ZERO
+	var melhor_erro := INF
 	for _i in TENTATIVAS_MIRA_SAQUE:
-		v2 = FisicaBola.resolver_por_altura(cb, cq, origem, destino, apice, giro, SEMENTE_MIRA_SAQUE)
-		if _voo_saque(sim, origem, destino, v2, giro).x >= exigida:
+		# Chute sem ar: velocidade vertical pelo ápice, horizontal pelo tempo de voo.
+		var vy := sqrt(2.0 * cb.gravidade * (apice - origem.y))
+		var tempo := vy / cb.gravidade + sqrt(2.0 * maxf(apice - destino.y, FisicaBola.EPSILON) / cb.gravidade)
+		var vh := distancia / tempo
+		var vel := Vector2(vy, vh).length()
+		var r := _direcao_saque(sim, cb, cq, origem, destino, vel, giro, atan2(vy, vh), true)
+		# O ar encurta a parábola: se faltou alcance, lança mais rápido (mesma busca).
+		for _j in TENTATIVAS_ALCANCE_LOB:
+			if r[2] <= TOLERANCIA_DIRECAO_SAQUE:
+				break
+			vel *= 1.0 + r[2] / distancia
+			r = _direcao_saque(sim, cb, cq, origem, destino, vel, giro, asin(clampf(r[0].y / r[0].length(), -1.0, 1.0)), true)
+		# Quem não passa a rede com folga só vale se nada melhor aparecer (erro de alcance somado).
+		var erro: float = r[3] + (0.0 if r[1] >= exigida else PENALIDADE_REDE_LOB)
+		if erro < melhor_erro:
+			melhor_erro = erro
+			melhor = r[0]
+		if erro < TOLERANCIA_LOB_SAQUE:
 			break
 		apice += ALTURA_EXTRA_SAQUE_SEGURO
-	return v2
+	return melhor
 
 
-## Voa a bola até o chão (ou a rede). Devolve (altura ao cruzar a rede ou -1 se não cruzou
-## limpo entre as antenas, quanto faltou de alcance até o destino).
-static func _voo_saque(sim: FisicaBola, origem: Vector3, destino: Vector3, v: Vector3, giro: Vector3) -> Vector2:
-	sim.lancar(origem, v, giro, SEMENTE_MIRA_SAQUE)
+## Direção (velocidade com módulo 'vel') que faz a bola cair no destino: busca da elevação
+## pela secante e correção do azimute, poucas simulações de passo grosso (sem colisões).
+## Devolve [velocidade, altura ao cruzar a rede (-1 se não passou entre as antenas],
+## quanto faltou de alcance (m, 0 se chegou), erro de alcance da última simulação (m)]. 'elevacao_inicial' (NAN = chute no vácuo);
+## 'ramo_alto' = parábola alta (a elevação maior alcança menos).
+static func _direcao_saque(sim: FisicaBola, cb: ConfigBola, cq: ConfigQuadra, origem: Vector3,
+		destino: Vector3, vel: float, giro: Vector3, elevacao_inicial: float, ramo_alto := false) -> Array:
+	var plano := Vector2(destino.x - origem.x, destino.z - origem.z)
+	var distancia := plano.length()
+	var az_alvo := atan2(plano.x, plano.y)
+	var az := az_alvo
+	var el := elevacao_inicial
+	if is_nan(el):
+		el = _elevacao_no_vacuo(cb.gravidade, vel, distancia, destino.y - origem.y)
+	var el_min := deg_to_rad(cb.elevacao_min_graus)
+	var el_max := deg_to_rad(cb.elevacao_max_graus)
+	var passo_max := deg_to_rad(PASSO_MAX_ELEVACAO_GRAUS)
+	var el_ant := NAN
+	var f_ant := 0.0
 	var altura := -1.0
-	var tempo := 0.0
-	while tempo < TEMPO_MAX_PREVIA:
-		sim.passo(sim.cfg.dt_fisica)
-		tempo += sim.cfg.dt_fisica
-		if sim.teve_evento(FisicaBola.Evento.CRUZOU_REDE) and sim.cruzou_dentro:
-			altura = sim.ponto_cruzamento.y
-		if sim.teve_evento(FisicaBola.Evento.TOCOU_CHAO) or sim.teve_evento(FisicaBola.Evento.TOCOU_REDE):
+	var falta := 0.0
+	var erro := 0.0
+	for _i in ITERACOES_DIRECAO_SAQUE:
+		var p := _voar_mira(sim, cb, cq, origem, FisicaBola._direcao(az, el) * vel, giro, destino.y)
+		altura = p.z
+		var alcance := Vector2(p.x - origem.x, p.y - origem.z).length()
+		var f := alcance - distancia
+		var erro_az := angle_difference(atan2(p.x - origem.x, p.y - origem.z), az_alvo)
+		falta = maxf(-f, 0.0)
+		erro = absf(f)
+		if absf(f) < TOLERANCIA_DIRECAO_SAQUE and absf(erro_az) * distancia < TOLERANCIA_DIRECAO_SAQUE:
+			falta = 0.0
 			break
-	var p := sim.posicao
-	var distancia := Vector2(destino.x - origem.x, destino.z - origem.z).length()
-	return Vector2(altura, distancia - Vector2(p.x - origem.x, p.z - origem.z).length())
+		az += erro_az
+		var passo := deg_to_rad(PASSO_INICIAL_ELEVACAO_GRAUS) * (-signf(f)) * (-1.0 if ramo_alto else 1.0)
+		if not is_nan(el_ant) and absf(el - el_ant) > 0.00001 and absf((f - f_ant) / (el - el_ant)) > 0.01:
+			passo = -f * (el - el_ant) / (f - f_ant)
+		el_ant = el
+		f_ant = f
+		el = clampf(el + clampf(passo, -passo_max, passo_max), el_min, el_max)
+	return [FisicaBola._direcao(az, el) * vel, altura, falta, erro]
+
+
+## Elevação (rad) da trajetória mais baixa sem ar que cobre a distância e a diferença de altura.
+static func _elevacao_no_vacuo(g: float, vel: float, distancia: float, dh: float) -> float:
+	var disc := vel * vel * vel * vel - g * (g * distancia * distancia + 2.0 * dh * vel * vel)
+	if disc <= 0.0 or distancia < FisicaBola.EPSILON:
+		return PI * 0.25
+	return atan((vel * vel - sqrt(disc)) / (g * distancia))
+
+
+## Voa a bola sem colisões (passo grosso, sem flutuação) até o centro descer por y_alvo.
+## Devolve (x, z de chegada, altura ao cruzar a rede entre as antenas ou -1).
+static func _voar_mira(sim: FisicaBola, cb: ConfigBola, cq: ConfigQuadra, origem: Vector3,
+		v: Vector3, giro: Vector3, y_alvo: float) -> Vector3:
+	sim.lancar(origem, v, giro, SEMENTE_MIRA_SAQUE, 0.0)
+	var dt := cb.dt_fisica * MULT_PASSO_MIRA_SAQUE
+	var lado := signf(origem.z)
+	var altura := -1.0
+	var meia := cq.meia_largura()
+	while sim.tempo < cb.tempo_max_voo:
+		var ant := sim.posicao
+		sim._integrar(dt)
+		var p := sim.posicao
+		if altura < 0.0 and ant.z * lado > 0.0 and p.z * lado <= 0.0:
+			var f := ant.z / (ant.z - p.z)
+			if absf(lerpf(ant.x, p.x, f)) <= meia:
+				altura = lerpf(ant.y, p.y, f)
+		if sim.velocidade.y < 0.0 and p.y <= y_alvo and ant.y > y_alvo:
+			var f2 := (ant.y - y_alvo) / (ant.y - p.y)
+			return Vector3(lerpf(ant.x, p.x, f2), lerpf(ant.z, p.z, f2), altura)
+	return Vector3(sim.posicao.x, sim.posicao.z, altura)
 
 
 static func giro_saque(origem: Vector3, alvo: Vector3, tipo: int) -> Vector3:
@@ -543,18 +649,15 @@ static func prever_trajetoria(cb: ConfigBola, cq: ConfigQuadra, origem: Vector3,
 	destino.y = cb.raio()
 	var v := velocidade_saque_ideal(cb, cq, origem, destino, tipo, forca)
 	var sim := FisicaBola.new(cb, cq)
-	sim.flutuacao_ativa = false
-	sim.lancar(origem, v, giro_saque(origem, destino, tipo), SEMENTE_MIRA_SAQUE)
+	sim.lancar(origem, v, giro_saque(origem, destino, tipo), SEMENTE_MIRA_SAQUE, 0.0)
 	var pontos := PackedVector3Array([origem])
 	var t := 0.0
-	var n := 0
+	var dt := cb.dt_fisica * MULT_PASSO_PREVIA # um ponto por passo grosso
 	while t < TEMPO_MAX_PREVIA:
-		sim.passo(cb.dt_fisica)
-		t += cb.dt_fisica
-		n += 1
+		sim.passo(dt)
+		t += dt
 		if sim.teve_evento(FisicaBola.Evento.TOCOU_CHAO):
 			pontos.append(sim.ponto_chao)
 			break
-		if n % PASSOS_POR_PONTO_PREVIA == 0:
-			pontos.append(sim.posicao)
+		pontos.append(sim.posicao)
 	return pontos

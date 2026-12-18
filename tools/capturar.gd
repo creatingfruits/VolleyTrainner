@@ -24,6 +24,7 @@ func _capturar_todas() -> void:
 	cfg.save("user://config.cfg")
 	await _foto_cena("res://scenes/main.tscn", saida + "/01_menu.png")
 	await _fotos_partida(saida)
+	await _fotos_assistir(saida)
 	quit(0)
 
 
@@ -59,6 +60,37 @@ func _fotos_partida(saida: String) -> void:
 		await process_frame
 		_salvar("%s/%s.png" % [saida, m[2]])
 	cena.queue_free()
+	await process_frame
+
+
+## Modo Assistir: uma foto de cada câmera predefinida (tempo do jogo, vista, nome do arquivo).
+const MOMENTOS_ASSISTIR := [[1.5, CameraLivre.Vista.ARQUIBANCADA, "08_assistir_arquibancada"],
+	[4.0, CameraLivre.Vista.ATRAS_A, "09_assistir_atras_a"], [6.0, CameraLivre.Vista.AEREA, "10_assistir_aerea"],
+	[8.0, CameraLivre.Vista.SEGUIR_BOLA, "11_assistir_bola"],
+	[10.0, CameraLivre.Vista.SEGUIR_ATLETA, "12_assistir_atleta"],
+	[12.0, CameraLivre.Vista.ATRAS_B, "13_assistir_atras_b"]]
+
+
+func _fotos_assistir(saida: String) -> void:
+	Engine.max_physics_steps_per_frame = 24
+	Sessao.modo_assistir = true
+	Sessao.autojogo = true
+	var cena: Node = load("res://scenes/assistir.tscn").instantiate()
+	root.add_child(cena)
+	var modo: Modo4x4 = cena.modo
+	for m in MOMENTOS_ASSISTIR:
+		var limite := 5000
+		while modo.tempo < m[0] and limite > 0:
+			limite -= 1
+			await process_frame
+		cena.camera.ir_para(m[1])
+		cena.tela.mostrar_vista(cena.camera.vista, cena.camera.nome_vista())
+		for i in 40:  # a câmera desliza até a vista nova
+			await process_frame
+		_salvar("%s/%s.png" % [saida, m[2]])
+	cena.queue_free()
+	Sessao.modo_assistir = false
+	Sessao.autojogo = false
 	await process_frame
 
 

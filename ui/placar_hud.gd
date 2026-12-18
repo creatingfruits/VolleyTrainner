@@ -51,6 +51,8 @@ var _estilo_set_cheio_nosso: StyleBoxFlat
 var _estilo_set_cheio_deles: StyleBoxFlat
 var _estilo_set_vazio: StyleBoxFlat
 var _valores := Vector2i(-1, -1)
+var _nome_nosso: Label
+var _nome_deles: Label
 
 
 func _init() -> void:
@@ -105,6 +107,12 @@ func atualizar(nosso: int, deles: int, sets_nosso: int, sets_deles: int, tag: St
 	_tag_texto.add_theme_color_override("font_color", COR_MARINHO if tag_nosso else COR_BRANCO)
 
 
+## Troca os nomes dos times (o modo "Assistir" usa TIME A / TIME B).
+func definir_nomes(nosso: String, deles: String) -> void:
+	_nome_nosso.text = nosso
+	_nome_deles.text = deles
+
+
 func texto_pontos() -> String:
 	return "%s – %s" % [_pontos_nosso.text, _pontos_deles.text]
 
@@ -130,7 +138,12 @@ func _criar_pilula(pai: Control, nome: String, cor: Color, cor_nome: Color, noss
 	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	chip.add_theme_stylebox_override("panel", caixa(cor, RAIO_PILULA - MARGEM_PILULA.x, MARGEM_CHIP))
-	chip.add_child(rotulo(nome, FONTE_NOME, cor_nome))
+	var r_nome := rotulo(nome, FONTE_NOME, cor_nome)
+	chip.add_child(r_nome)
+	if nosso:
+		_nome_nosso = r_nome
+	else:
+		_nome_deles = r_nome
 	var pontos := rotulo("0", FONTE_PONTOS, COR_BRANCO)
 	pontos.custom_minimum_size.x = LARGURA_PONTOS
 	pontos.resized.connect(func(): pontos.pivot_offset = pontos.size / 2.0)

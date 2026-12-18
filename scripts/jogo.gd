@@ -45,20 +45,24 @@ var _marcadores_lev: Array[MarcadorAlvo] = []
 ## só como ações lógicas: o botão de ação os aciona (e o teclado também).
 const POS_ACAO := Vector2(150, 160)
 const RAIO_ACAO := 104.0
-const POS_MERGULHO := Vector2(330, 90)
-const RAIO_MERGULHO := 56.0
-const POS_CHIP_A := Vector2(315, 240)
-const POS_CHIP_B := Vector2(160, 345)
-const POS_CHIP_C := Vector2(335, 340)
+const POS_MERGULHO := Vector2(340, 255)
+const RAIO_MERGULHO := 50.0
+## Botão FIXO de recepção (manchete): sempre à vista, para qualquer jogador.
+const POS_RECEBER := Vector2(340, 140)
+const RAIO_RECEBER := 64.0
+const POS_CHIP_A := Vector2(245, 380)
+const POS_CHIP_B := Vector2(140, 360)
+const POS_CHIP_C := Vector2(350, 375)
 const RAIO_CHIP := 46.0
 ## Só vale tocar/receber sozinho (botão de ação) se a bola vai cair a até esta distância (m).
 const DIST_ACAO_BOLA := 5.0
 ## Mais longe da rede que isto (m), o 3º toque é manchete (não dá para atacar do fundo).
 const DIST_ATAQUE_MAX_Z := 5.0
-const NOME_SAQUE := {TipoSaque.Tipo.POR_BAIXO: "BAIXO", TipoSaque.Tipo.FLUTUANTE: "CIMA",
-	TipoSaque.Tipo.VIAGEM: "VIAGEM"}
+const NOME_SAQUE := {TipoSaque.Tipo.POR_BAIXO: "BAIXO", TipoSaque.Tipo.FLUTUANTE: "FLUTUANTE",
+	TipoSaque.Tipo.VIAGEM: "VIAGEM", TipoSaque.Tipo.POR_CIMA: "CIMA"}
 const TIPO_POR_BOTAO := {&"saque_baixo": TipoSaque.Tipo.POR_BAIXO,
-	&"saque_cima": TipoSaque.Tipo.FLUTUANTE, &"saque_viagem": TipoSaque.Tipo.VIAGEM}
+	&"saque_flutuante": TipoSaque.Tipo.FLUTUANTE, &"saque_viagem": TipoSaque.Tipo.VIAGEM,
+	&"saque_cima": TipoSaque.Tipo.POR_CIMA}
 ## Recalcular o arco do saque só quando a mira (m) ou a força mudarem mais que isto.
 const ARCO_PASSO_ALVO := 0.2
 const ARCO_PASSO_FORCA := 0.03
@@ -142,6 +146,7 @@ func _criar_interface() -> void:
 	controles = ControlesTouch.new(controles_cfg)
 	_camada.add_child(controles)
 	controles.adicionar_botao(&"acao", "PULAR", POS_ACAO, RAIO_ACAO)
+	controles.adicionar_botao(&"manchete", "RECEBER", POS_RECEBER, RAIO_RECEBER)
 	controles.adicionar_botao(&"peixinho", "MERGULHO", POS_MERGULHO, RAIO_MERGULHO)
 	controles.adicionar_botao(&"chip_a", "", POS_CHIP_A, RAIO_CHIP)
 	controles.adicionar_botao(&"chip_b", "2ª BOLA", POS_CHIP_B, RAIO_CHIP)
@@ -283,7 +288,7 @@ func _ao_apertar(id: StringName) -> void:
 		&"saltar": jogador.segurando_salto = true
 		&"manchete": modo.armar_jogador(Atleta.Acao.MANCHETE)
 		&"toque": modo.armar_jogador(Atleta.Acao.TOQUE)
-		&"saque_baixo", &"saque_cima", &"saque_viagem":
+		&"saque_baixo", &"saque_flutuante", &"saque_cima", &"saque_viagem":
 			modo.tipo_saque_jogador = TIPO_POR_BOTAO[id]
 			_mostrar(Contato.descricao(modo.tipo_saque_jogador), 2.0)
 		&"lev_frente", &"lev_costas", &"lev_passar":

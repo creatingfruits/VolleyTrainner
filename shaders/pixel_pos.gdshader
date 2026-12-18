@@ -8,6 +8,8 @@ uniform float saturacao = 0.85;
 uniform bool usar_dither = true;
 uniform float forca_dither = 0.6;
 uniform vec3 tinta = vec3(0.95, 0.97, 1.04);
+// Escurece as bordas da tela (0 desliga).
+uniform float vinheta = 0.0;
 
 float bayer4(ivec2 p) {
 	int x = p.x & 3;
@@ -22,6 +24,8 @@ void fragment() {
 	vec3 c = texture(TEXTURE, UV).rgb * tinta;
 	float luz = dot(c, vec3(0.299, 0.587, 0.114));
 	c = mix(vec3(luz), c, saturacao);
+	vec2 borda = UV * 2.0 - 1.0;
+	c *= 1.0 - vinheta * smoothstep(0.55, 1.45, length(borda * vec2(0.85, 1.0)));
 	float passos = max(niveis - 1.0, 1.0);
 	float d = 0.0;
 	if (usar_dither) {

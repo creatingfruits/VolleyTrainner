@@ -57,6 +57,7 @@ const PAGINAS := [
 	{"titulo": "Levantamento (toque)", "desenho": "levantamento", "linhas": [
 		"Para onde levantar? Vale para onde você [b]olha[/b]: para a ponta esquerda, direita, curta no meio, ou até de costas. O alvo [b]dourado[/b] no chão é o escolhido.",
 		"Como levantador, dois botões pequenos ficam SEMPRE à vista: a [b]altura[/b] (RÁPIDA, MÉDIA, ALTA) e [b]2ª BOLA[/b] (passar de segunda para o outro lado). Deixe a jogada escolhida antes da bola chegar.",
+		"O botão fixo [b]RECEBER[/b] está sempre na tela: aperte para receber (manchete) em qualquer posição.",
 		"Como atacante, os três botões pequenos escolhem a [b]FORÇA[/b] (suave, média, forte), o [b]EFEITO[/b] na bola (reto, esquerda, direita, baixo) e a [b]FINTA[/b] (toquinho por cima do bloqueio). A escolha vale até você mudar.",
 		"Aperte [b]LEVANTAR[/b] quando a bola estiver chegando: o toque sai no melhor ponto. Apertou de novo? Ele toca [b]na hora[/b].",
 	]},

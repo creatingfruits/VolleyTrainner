@@ -549,7 +549,7 @@ func _verificar_contatos() -> void:
 
 
 func _aplicar_contato(a: Atleta) -> void:
-	bola.fisica.lancar(bola.fisica.posicao, _res.velocidade, _res.giro, _res.semente)
+	bola.fisica.lancar(bola.fisica.posicao, _res.velocidade, _res.giro, _res.semente, _res.fator_flutuacao)
 	bola.relancada()
 	var tipo := _tipo_arbitro(a, _res.acao)
 	if tipo == Arbitro.Tipo.SAQUE:

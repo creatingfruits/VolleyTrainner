@@ -32,6 +32,14 @@ Foco em leitura de jogada, timing e decisão, com física, medidas e tempos do v
 
 O botão de ação pisca quando há uma jogada para fazer. Um **anel em volta da bola** mostra onde ela está e a distância até a sua mão (dourado = já dá para alcançar); com a bola fora da tela, uma seta aponta para ela.
 
+### Novidades da v0.8
+
+- Botão fixo **RECEBER** (manchete) sempre na tela.
+- **Modo ASSISTIR** no menu: os bots jogam sozinhos e você controla uma câmera livre (vistas prontas: arquibancada, atrás de cada time, aérea, bola, atleta).
+- Saque: sem travadas, mira certeira, saque **flutuante** de verdade (a bola balança no ar), saque **por cima** forte e saques mais fortes.
+- Bots mais inteligentes: recepção, cobertura de bloqueio, ataque nos espaços vazios.
+- Visual: sombras, poeira, rede que balança, estrelas, torcida e vinheta.
+
 ### Novidades da v0.7 (mais jogadas, mais vida)
 
 - Atacante escolhe **força**, **efeito** (reto/esq/dir/baixo) e **finta**; levantador tem os botões de altura e 2ª bola sempre visíveis.

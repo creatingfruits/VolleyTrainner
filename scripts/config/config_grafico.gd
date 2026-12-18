@@ -12,3 +12,5 @@ extends Resource
 ## Tingimento frio final ("hora azul").
 @export var tinta := Color(0.95, 0.97, 1.04)
 @export var mostrar_fps := false
+## Escurecimento das bordas da tela (vinheta). 0 desliga.
+@export_range(0.0, 1.0, 0.05) var vinheta := 0.35

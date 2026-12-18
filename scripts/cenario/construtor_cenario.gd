@@ -15,11 +15,15 @@ const AFASTAMENTO_PAINEL := 0.01
 
 @export var quadra: ConfigQuadra
 @export var cenario: ConfigCenario
+## Efeitos baratos (torcida, halos, estrelas, sombras, poeira, balanço da rede).
+@export var efeitos: ConfigEfeitos
 
 ## Luzes e materiais emissivos guardados para acender/apagar (definir_luzes).
 var luzes_postes: Array[Light3D] = []
 var luzes_maquinas: Array[Light3D] = []
 var sol: DirectionalLight3D
+## Material da faixa da rede (o EfeitosAmbiente anima o balanço por ele).
+var material_rede: ShaderMaterial
 var ambiente: WorldEnvironment
 var _mat_lampadas: StandardMaterial3D
 var _mat_paineis: StandardMaterial3D
@@ -30,6 +34,9 @@ var _lampadas := MalhaCenario.new()     # cabeças das lâmpadas (brilho forte)
 var _paineis := MalhaCenario.new()      # frentes das máquinas (brilho médio)
 var _predios := MalhaCenario.new()
 var _rng := RandomNumberGenerator.new()
+var _pontas_luz: Array[Vector3] = []   # posição das lâmpadas (para os halos)
+var _torcida := MalhaCenario.new()      # silhuetas da torcida (balançam no shader)
+var _halos := MalhaCenario.new()        # halos das lâmpadas
 
 # Medidas derivadas.
 var _zona := Vector2.ZERO        # meia largura / meio comprimento da zona livre
@@ -42,6 +49,8 @@ func _ready() -> void:
 		quadra = load("res://data/quadra_oficial.tres")
 	if cenario == null:
 		cenario = load("res://data/config_cenario.tres")
+	if efeitos == null:
+		efeitos = load("res://data/config_efeitos.tres")
 	_rng.seed = cenario.semente
 	_zona = Vector2(quadra.meia_largura() + quadra.zona_livre_lateral,
 		quadra.meio_comprimento() + quadra.zona_livre_fundo)
@@ -58,7 +67,12 @@ func _ready() -> void:
 	_criar_banco_e_mochilas()
 	_criar_rio()
 	_criar_predios()
+	_criar_torcida()
 	_finalizar_malhas()
+	var fx := EfeitosAmbiente.new()
+	fx.name = "EfeitosAmbiente"
+	fx.configurar(quadra, efeitos, material_rede)
+	add_child(fx)
 
 
 ## Acende/apaga postes e máquinas (0 = apagado, 1 = normal). Útil para "postes acendendo".
@@ -89,6 +103,10 @@ func _criar_ambiente() -> void:
 	mat_ceu.set_shader_parameter("opacidade_nuvens", c.opacidade_nuvens)
 	mat_ceu.set_shader_parameter("escala_nuvens", c.escala_nuvens)
 	mat_ceu.set_shader_parameter("forca_brilho_sol", c.forca_brilho_sol)
+	mat_ceu.set_shader_parameter("densidade_estrelas", efeitos.densidade_estrelas)
+	mat_ceu.set_shader_parameter("escala_estrelas", efeitos.escala_estrelas)
+	mat_ceu.set_shader_parameter("brilho_estrelas", efeitos.brilho_estrelas)
+	mat_ceu.set_shader_parameter("cor_estrela", efeitos.cor_estrela)
 	var ceu := Sky.new()
 	ceu.sky_material = mat_ceu
 	ceu.radiance_size = Sky.RADIANCE_SIZE_64
@@ -204,12 +222,26 @@ func _criar_rede() -> void:
 			y += seg
 			i += 1
 
-	# Faixa da rede: um quad vazado (malha desenhada pelo shader). UV em metros.
+	# Faixa da rede: grade de quads vazados (desenhados pelo shader), subdividida para poder balançar.
+	# UV em metros.
 	var m := MalhaCenario.new()
-	var uvs := PackedVector2Array([Vector2(0, 0), Vector2(q.comprimento_rede, 0),
-		Vector2(q.comprimento_rede, q.faixa_rede), Vector2(0, q.faixa_rede)])
-	m.quad(Vector3(-meia_rede, base, 0), Vector3(meia_rede, base, 0), Vector3(meia_rede, topo, 0),
-		Vector3(-meia_rede, topo, 0), Vector3.BACK, Color.WHITE, uvs)
+	var div := efeitos.rede_divisoes
+	for ix in div.x:
+		for iy in div.y:
+			var u0 := float(ix) / div.x
+			var u1 := float(ix + 1) / div.x
+			var v0 := float(iy) / div.y
+			var v1 := float(iy + 1) / div.y
+			var x0 := lerpf(-meia_rede, meia_rede, u0)
+			var x1 := lerpf(-meia_rede, meia_rede, u1)
+			var y0 := lerpf(base, topo, v0)
+			var y1 := lerpf(base, topo, v1)
+			var uvs := PackedVector2Array([Vector2(u0 * q.comprimento_rede, v0 * q.faixa_rede),
+				Vector2(u1 * q.comprimento_rede, v0 * q.faixa_rede),
+				Vector2(u1 * q.comprimento_rede, v1 * q.faixa_rede),
+				Vector2(u0 * q.comprimento_rede, v1 * q.faixa_rede)])
+			m.quad(Vector3(x0, y0, 0), Vector3(x1, y0, 0), Vector3(x1, y1, 0), Vector3(x0, y1, 0),
+				Vector3.BACK, Color.WHITE, uvs)
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/cenario_rede.gdshader")
 	mat.set_shader_parameter("cor_malha", c.cor_malha)
@@ -223,6 +255,7 @@ func _criar_rede() -> void:
 	mat.set_shader_parameter("tamanho_quadrado", c.tamanho_quadrado_malha)
 	mat.set_shader_parameter("espessura_fio", c.espessura_fio_malha)
 	mat.set_shader_parameter("opacidade_longe", c.opacidade_malha_longe)
+	material_rede = mat
 	var rede := _instancia("Rede", m.gerar(), mat)
 	rede.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
@@ -297,6 +330,7 @@ func _criar_postes_luz() -> void:
 		_props.caixa(Transform3D(Basis(), ponta + Vector3.UP * lampada_tam.y * 0.75),
 			Vector3(lampada_tam.x, lampada_tam.y * 0.5, lampada_tam.z) * 1.05, c.cor_ferro)
 		_lampadas.caixa(Transform3D(Basis(), ponta), lampada_tam, Color.WHITE, false)
+		_pontas_luz.append(ponta - Vector3.UP * lampada_tam.y * 0.5)
 		var y := ponta.y - lampada_tam.y * 0.5
 		if ordem.find(i) < c.luzes_dinamicas_postes:
 			var luz := SpotLight3D.new()
@@ -503,6 +537,46 @@ func _fileira(a: Vector3, b: Vector3, frente: Vector3, n: int, escala_altura: fl
 		_predios.caixa(Transform3D(base, centro), Vector3(larg, alt, prof), cor, true, true)
 
 
+# ---------------------------------------------------------------- torcida e halos
+
+## Torcida em pé nas laterais, fora do alambrado: degraus baixos com silhuetas (corpo + cabeça).
+## Usa sorteio próprio para não mexer na posição dos prédios.
+func _criar_torcida() -> void:
+	var e := efeitos
+	if e.fileiras_torcida <= 0 or e.torcedores_por_fileira <= 0 or e.cores_torcida.is_empty():
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = cenario.semente + 101
+	var meio_z := _zona.y * 0.8
+	for s: float in [-1.0, 1.0]:
+		var para_dentro := -s
+		for fila in e.fileiras_torcida:
+			var x := s * (_alambrado.x + e.afastamento_torcida + fila * 1.1)
+			var degrau := e.degrau_torcida * (fila + 1)
+			# Degrau (banco corrido) sob a fileira.
+			_props.caixa(Transform3D(Basis(), Vector3(x, degrau * 0.5, 0)),
+				Vector3(1.0, degrau, meio_z * 2.0), cenario.cor_concreto_fora)
+			for i in e.torcedores_por_fileira:
+				if rng.randf() < 0.18:
+					continue  # lugar vazio
+				var z := lerpf(-meio_z, meio_z, (i + rng.randf_range(0.2, 0.8)) / e.torcedores_por_fileira)
+				var alt := e.altura_torcedor * rng.randf_range(0.88, 1.08)
+				var cor: Color = e.cores_torcida[rng.randi() % e.cores_torcida.size()]
+				cor.a = rng.randf()  # fase do balanço
+				var giro := Basis(Vector3.UP, rng.randf_range(-0.35, 0.35) + (PI * 0.5) * para_dentro)
+				var base := Vector3(x, degrau, z)
+				_torcida.caixa(Transform3D(giro, base + Vector3.UP * alt * 0.36),
+					Vector3(0.28, alt * 0.72, 0.5), cor)
+				_torcida.caixa(Transform3D(giro, base + Vector3.UP * alt * 0.86),
+					Vector3(0.24, 0.26, 0.24), cor.lightened(0.12))
+
+
+## Halo suave em cada lâmpada acesa (um quad por poste, todos numa malha só).
+func _criar_halos() -> void:
+	for p in _pontas_luz:
+		_halos.quad(p, p, p, p, Vector3.UP, Color.WHITE)
+
+
 # ---------------------------------------------------------------- finalização
 
 func _finalizar_malhas() -> void:
@@ -518,6 +592,23 @@ func _finalizar_malhas() -> void:
 	var lamp := _instancia("Lampadas", _lampadas.gerar(), _mat_lampadas)
 	lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	definir_luzes(1.0)
+	_criar_halos()
+	if not _halos.vazia():
+		var mat_halo := ShaderMaterial.new()
+		mat_halo.shader = load("res://shaders/cenario_halo.gdshader")
+		mat_halo.set_shader_parameter("cor", efeitos.cor_halo)
+		mat_halo.set_shader_parameter("tamanho", efeitos.tamanho_halo)
+		var halo := _instancia("HalosPostes", _halos.gerar(), mat_halo)
+		halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		halo.extra_cull_margin = efeitos.tamanho_halo
+	if not _torcida.vazia():
+		var mat_torcida := ShaderMaterial.new()
+		mat_torcida.shader = load("res://shaders/cenario_torcida.gdshader")
+		mat_torcida.set_shader_parameter("balanco", efeitos.balanco_torcida)
+		mat_torcida.set_shader_parameter("velocidade", efeitos.vel_balanco_torcida)
+		var tor := _instancia("Torcida", _torcida.gerar(), mat_torcida)
+		tor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		tor.extra_cull_margin = efeitos.balanco_torcida + 1.0
 
 	_mat_paineis = StandardMaterial3D.new()
 	_mat_paineis.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

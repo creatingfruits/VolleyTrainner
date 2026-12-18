@@ -1,17 +1,19 @@
-## Parâmetros de um tipo de saque (por baixo, flutuante, viagem): faixa de velocidade
+## Parâmetros de um tipo de saque (por baixo, flutuante, viagem, por cima forte): faixa de velocidade
 ## pela força escolhida, zona ideal de força, giro, lançamento da bola, altura do
 ## contato e modelo de erro. Cada tipo tem um arquivo em data/saque_*.tres.
 ## As funções estáticas servem a interface (nome, descrição, zona dourada, km/h).
 class_name TipoSaque
 extends Resource
 
-enum Tipo { POR_BAIXO, FLUTUANTE, VIAGEM }
+## FLUTUANTE: em pé, sem giro, a bola oscila no ar. POR_CIMA: em pé, forte, com giro leve.
+enum Tipo { POR_BAIXO, FLUTUANTE, VIAGEM, POR_CIMA }
 
 ## Arquivo de dados de cada tipo (mesma ordem do enum).
 const CAMINHOS: Array[String] = [
 	"res://data/saque_por_baixo.tres",
 	"res://data/saque_flutuante.tres",
 	"res://data/saque_viagem.tres",
+	"res://data/saque_por_cima.tres",
 ]
 const KMH_POR_MS := 3.6
 
@@ -29,6 +31,8 @@ const KMH_POR_MS := 3.6
 @export var giro_rps := 0.0
 ## Folga mínima (m) sobre a fita da rede que o atleta procura com a força certa.
 @export var folga_rede := 0.3
+## Multiplicador da flutuação da bola (1 = física normal; flutuante de verdade = bem maior).
+@export var fator_flutuacao := 1.0
 
 @export_group("Lançamento da bola")
 ## Altura da mão que solta a bola, em fração da altura do atleta.

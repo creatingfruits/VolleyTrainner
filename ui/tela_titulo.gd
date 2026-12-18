@@ -39,12 +39,16 @@ func _ready() -> void:
 	acoes.alignment = BoxContainer.ALIGNMENT_CENTER
 	acoes.add_theme_constant_override("separation", 16)
 	var jogar := _botao("  JOGAR 4x4  ", 34)
-	jogar.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/jogo.tscn"))
+	jogar.pressed.connect(_jogar)
 	acoes.add_child(jogar)
 	var como := _botao("  COMO JOGAR  ", 34)
 	_pintar(como, false)
 	como.pressed.connect(_abrir_como_jogar)
 	acoes.add_child(como)
+	var assistir := _botao("  ASSISTIR  ", 34)
+	_pintar(assistir, false)
+	assistir.pressed.connect(_assistir)
+	acoes.add_child(assistir)
 	coluna.add_child(acoes)
 	Sessao.carregar_preferencias()
 	_botao_ajudas = _botao("", 24)
@@ -62,6 +66,19 @@ func _ready() -> void:
 
 
 var _botao_ajudas: Button
+
+
+func _jogar() -> void:
+	Sessao.modo_assistir = false
+	Sessao.autojogo = false
+	get_tree().change_scene_to_file("res://scenes/jogo.tscn")
+
+
+## Modo "Assistir": os bots jogam sozinhos e você voa com uma câmera livre.
+func _assistir() -> void:
+	Sessao.modo_assistir = true
+	Sessao.autojogo = true
+	get_tree().change_scene_to_file("res://scenes/assistir.tscn")
 
 
 ## Liga/desliga o anel do tempo e os marcadores (fica salvo no aparelho).

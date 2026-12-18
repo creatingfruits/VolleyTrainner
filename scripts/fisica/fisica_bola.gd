@@ -41,6 +41,8 @@ var tempo := 0.0
 var em_repouso := false
 ## Desligue para simular sem flutuação (ex.: mira "ideal").
 var flutuacao_ativa := true
+## Multiplicador da flutuação nesta bola (saque flutuante de verdade = bem maior que 1).
+var fator_flutuacao := 1.0
 
 # Eventos do último passo (ou do último avancar()).
 var eventos := 0
@@ -98,7 +100,8 @@ func raio() -> float:
 
 
 ## Reinicia o estado. A semente define o "desenho" da flutuação (mesma semente = mesma trajetória).
-func lancar(pos: Vector3, vel: Vector3, giro_inicial := Vector3.ZERO, semente := 0) -> void:
+func lancar(pos: Vector3, vel: Vector3, giro_inicial := Vector3.ZERO, semente := 0, fator := 1.0) -> void:
+	fator_flutuacao = fator
 	posicao = pos
 	velocidade = vel
 	giro = giro_inicial
@@ -173,6 +176,7 @@ func copiar_de(outra: FisicaBola) -> void:
 	tempo = outra.tempo
 	em_repouso = outra.em_repouso
 	flutuacao_ativa = outra.flutuacao_ativa
+	fator_flutuacao = outra.fator_flutuacao
 	_freq_ruido = outra._freq_ruido.duplicate()
 	_fase_ruido = outra._fase_ruido.duplicate()
 	eventos = 0
@@ -397,7 +401,7 @@ func _flutuacao(v: Vector3, vel: float, t: float) -> Vector3:
 		lateral = Vector3.RIGHT
 	lateral = lateral.normalized()
 	var vertical := frente.cross(lateral)
-	var forca := _k_ar * cfg.intensidade_flutuacao * vel * vel * peso
+	var forca := _k_ar * cfg.intensidade_flutuacao * fator_flutuacao * vel * vel * peso
 	return (lateral * _ruido(0, t) + vertical * _ruido(1, t)) * forca
 
 

@@ -7,10 +7,14 @@ const SEMENTE := 11
 ## Margem (m) dos alvos até as linhas e faixa de profundidade dos alvos (lado z < 0).
 const MARGEM_ALVO := 1.2
 const Z_ALVO := Vector2(2.5, 7.8)
+## Alvos do teste de precisão (muito perto da rede nenhum saque forte cai; fica a bola de segurança).
+const Z_ALVO_PRECISAO := Vector2(3.5, 7.8)
 ## Saques com força extrema e de velocidade (menos repetições: cada saque resolve a mira).
 const SAQUES_EXTREMOS := 30
 ## Alvos no fundo da quadra (onde o saque sai com a velocidade toda).
 const Z_ALVO_FUNDO := Vector2(6.5, 7.8)
+## Tempo máximo (ms, no CI sem GPU) de uma prévia da trajetória (antes: >100 ms).
+const MS_MAX_PREVIA := 40.0
 
 var cb: ConfigBola = load("res://data/bola_oficial.tres")
 var cq: ConfigQuadra = load("res://data/quadra_oficial.tres")
@@ -76,19 +80,116 @@ func test_forca_na_zona_forte_e_fraca() -> void:
 ## Velocidade de saída (m/s) nos saques fundos com força na zona ideal.
 func test_faixas_de_velocidade() -> void:
 	var faixas := {
-		TipoSaque.Tipo.POR_BAIXO: Vector2(11.0, 18.0),
-		TipoSaque.Tipo.FLUTUANTE: Vector2(15.0, 20.0),
-		TipoSaque.Tipo.VIAGEM: Vector2(19.0, 26.0),
+		TipoSaque.Tipo.POR_BAIXO: Vector2(11.0, 19.0),
+		TipoSaque.Tipo.FLUTUANTE: Vector2(13.0, 20.0),
+		TipoSaque.Tipo.VIAGEM: Vector2(24.0, 33.0),
+		TipoSaque.Tipo.POR_CIMA: Vector2(21.0, 30.0),
 	}
-	var anterior := 0.0
+	var medias := {}
 	for tipo in TipoSaque.quantidade():
 		var z := Contato.zona_ideal(tipo)
 		var v: float = _sacar_varios(tipo, z.x, z.y, SAQUES_EXTREMOS, Z_ALVO_FUNDO)["vel"]
 		var f: Vector2 = faixas[tipo]
 		verificar(v >= f.x and v <= f.y, "%s: velocidade média %.1f m/s fora de %s" % [Contato.nome(tipo), v, f])
-		verificar(v > anterior, "%s é mais rápido que o tipo anterior" % Contato.nome(tipo))
-		anterior = v
+		medias[tipo] = v
 		verificar(Contato.velocidade_kmh(tipo, 1.0) > Contato.velocidade_kmh(tipo, 0.0), "km/h cresce com a força")
+	# Os saques fortes são bem mais rápidos que o flutuante (difícil de receber).
+	verificar(medias[TipoSaque.Tipo.VIAGEM] > medias[TipoSaque.Tipo.POR_CIMA], "viagem mais rápido que por cima")
+	verificar(medias[TipoSaque.Tipo.POR_CIMA] > medias[TipoSaque.Tipo.FLUTUANTE] + 4.0, "por cima bem mais rápido que flutuante")
+
+
+## A força escolhida modula a velocidade de verdade (dentro da zona dourada também).
+func test_forca_modula_a_velocidade() -> void:
+	for tipo in [TipoSaque.Tipo.VIAGEM, TipoSaque.Tipo.POR_CIMA]:
+		var z := Contato.zona_ideal(tipo)
+		var fraca: float = _sacar_varios(tipo, z.x, z.x, SAQUES_EXTREMOS, Z_ALVO_FUNDO)["vel"]
+		var forte: float = _sacar_varios(tipo, z.y, z.y, SAQUES_EXTREMOS, Z_ALVO_FUNDO)["vel"]
+		verificar(forte > fraca + 0.8, "%s: força maior = bola mais rápida (%.1f x %.1f)" % [Contato.nome(tipo), fraca, forte])
+
+
+## Saque com contato perfeito cai perto do alvo e passa a rede (todos os tipos).
+func test_cai_onde_mirou() -> void:
+	for tipo in TipoSaque.quantidade():
+		var a := _sacador()
+		var contato := Contato.new(cc, cb, cq, SEMENTE)
+		var fis := FisicaBola.new(cb, cq)
+		var res := Contato.Resultado.new()
+		var rng := RandomNumberGenerator.new()
+		rng.seed = SEMENTE
+		var z := Contato.zona_ideal(tipo)
+		var soma := 0.0
+		var pior := 0.0
+		var rede := 0
+		var hw := cq.meia_largura()
+		for i in SAQUES_EXTREMOS:
+			a.teleportar(Vector3(rng.randf_range(-3.0, 3.0), 0, cq.meio_comprimento() + 1.0))
+			var alvo := Vector3(rng.randf_range(-hw + MARGEM_ALVO, hw - MARGEM_ALVO), 0, -rng.randf_range(Z_ALVO_PRECISAO.x, Z_ALVO_PRECISAO.y))
+			a.config.tecnica = 1.0
+			contato.saque_humano(a, fis, tipo, alvo, rng.randf_range(z.x, z.y), res)
+			res.qualidade = 1.0
+			var q: Dictionary = fis.prever_queda()
+			var p: Vector3 = q["ponto"]
+			var d := Vector2(p.x - alvo.x, p.z - alvo.z).length()
+			soma += d / SAQUES_EXTREMOS
+			pior = maxf(pior, d)
+			if q["tocou_rede"] or not q["cruzou_rede"]:
+				rede += 1
+		verificar(soma < 1.0, "%s: erro médio %.2f m (limite 1 m)" % [Contato.nome(tipo), soma])
+		verificar(pior < 2.0, "%s: pior erro %.2f m" % [Contato.nome(tipo), pior])
+		verificar_igual(rede, 0, "%s: todos passam a rede" % Contato.nome(tipo))
+		a.free()
+
+
+## Flutuante de verdade: sem giro, a bola oscila no ar (desvio perceptível no meio do
+## voo, em relação à mesma bola sem flutuação) e mesmo assim cai perto do alvo.
+func test_flutuante_oscila_e_cai_perto() -> void:
+	var a := _sacador()
+	var contato := Contato.new(cc, cb, cq, SEMENTE)
+	var fis := FisicaBola.new(cb, cq)
+	var res := Contato.Resultado.new()
+	var t := TipoSaque.dados(TipoSaque.Tipo.FLUTUANTE)
+	verificar(t.nome == "FLUTUANTE", "nome claro: FLUTUANTE")
+	verificar(t.fator_flutuacao > 4.0, "flutuante amplifica a flutuação")
+	var z := Contato.zona_ideal(TipoSaque.Tipo.FLUTUANTE)
+	var desvio_medio := 0.0
+	var pior_queda := 0.0
+	var n := 12
+	for i in n:
+		contato.saque_humano(a, fis, TipoSaque.Tipo.FLUTUANTE, Vector3(-3.0 + i * 0.5, 0, -4.0 - i * 0.4), (z.x + z.y) * 0.5, res)
+		verificar(res.giro.length() == 0.0, "flutuante sem giro")
+		verificar(res.fator_flutuacao > 4.0, "resultado leva o fator de flutuação")
+		var origem := fis.posicao
+		var real := FisicaBola.new(cb, cq)
+		var calma := FisicaBola.new(cb, cq)
+		real.lancar(origem, res.velocidade, res.giro, res.semente, res.fator_flutuacao)
+		calma.lancar(origem, res.velocidade, res.giro, res.semente, 0.0)
+		var maximo := 0.0
+		for _p in 100:
+			real._integrar(cb.dt_fisica)
+			calma._integrar(cb.dt_fisica)
+			maximo = maxf(maximo, real.posicao.distance_to(calma.posicao))
+		desvio_medio += maximo / n
+		var alvo := Vector3(-3.0 + i * 0.5, 0, -4.0 - i * 0.4)
+		var p: Vector3 = fis.prever_queda()["ponto"]
+		pior_queda = maxf(pior_queda, Vector2(p.x - alvo.x, p.z - alvo.z).length())
+	verificar(desvio_medio > 0.25, "bola oscila no ar (desvio %.2f m)" % desvio_medio)
+	verificar(pior_queda < 1.5, "cai a menos de 1,5 m do alvo (%.2f m)" % pior_queda)
+	a.free()
+
+
+## Desempenho: a mira/prévia do saque tem que ser leve (a cada mudança de mira, no celular).
+func test_previa_do_saque_e_leve() -> void:
+	var a := _sacador()
+	for tipo in TipoSaque.quantidade():
+		var origem := Contato.ponto_contato_saque(tipo, a)
+		var z := Contato.zona_ideal(tipo)
+		var pior := 0.0
+		for i in 8:
+			var s := Time.get_ticks_usec()
+			Contato.prever_trajetoria(cb, cq, origem, Vector3(-3.5 + i, 0, -3.0 - i * 0.6), tipo, lerpf(z.x - 0.3, 1.0, i / 7.0))
+			pior = maxf(pior, (Time.get_ticks_usec() - s) / 1000.0)
+		verificar(pior < MS_MAX_PREVIA, "%s: prévia levou %.1f ms (limite %.0f)" % [Contato.nome(tipo), pior, MS_MAX_PREVIA])
+	a.free()
 
 
 func test_viagem_tem_giro_e_cai_mais() -> void:
@@ -179,6 +280,6 @@ func test_assinatura_antiga_dos_bots_continua() -> void:
 	verificar_igual(contato.tipo_saque_atual, -1, "tipo deduzido no contato")
 	contato.lancar_saque(a, fis, false, TipoSaque.Tipo.POR_BAIXO)
 	verificar_igual(contato.tipo_saque_atual, TipoSaque.Tipo.POR_BAIXO, "tipo guardado")
-	verificar(Contato.nome(TipoSaque.Tipo.FLUTUANTE) == "Por cima (flutuante)", "nome em português")
+	verificar(Contato.nome(TipoSaque.Tipo.FLUTUANTE) == "FLUTUANTE", "nome claro")
 	verificar(Contato.descricao(TipoSaque.Tipo.VIAGEM) != "", "descrição curta")
 	a.free()

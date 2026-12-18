@@ -1,0 +1,6 @@
+[gd_resource type="Resource" script_class="ConfigEfeitos" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/config_efeitos.gd" id="1"]
+
+[resource]
+script = ExtResource("1")

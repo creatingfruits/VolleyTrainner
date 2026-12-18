@@ -122,4 +122,5 @@ func _material_pos() -> ShaderMaterial:
 	m.set_shader_parameter("forca_dither", grafico.forca_dither)
 	var t := grafico.tinta
 	m.set_shader_parameter("tinta", Vector3(t.r, t.g, t.b))
+	m.set_shader_parameter("vinheta", grafico.vinheta)
 	return m
