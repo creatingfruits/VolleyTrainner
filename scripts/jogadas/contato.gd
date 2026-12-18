@@ -354,7 +354,7 @@ func _finalizar_saque_humano(atleta: Atleta, fisica: FisicaBola, tipo: int, alvo
 	res.acao = Atleta.Acao.SAQUE_BATER
 	res.duracao = 0.0
 	res.e_bloqueio = false
-	fisica.lancar(fisica.posicao, res.velocidade, res.giro, res.semente)
+	fisica.lancar(fisica.posicao, res.velocidade, res.giro, res.semente, res.fator_flutuacao)
 	atleta.encerrar_acao()
 	tipo_saque_atual = -1
 

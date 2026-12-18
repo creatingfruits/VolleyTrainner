@@ -15,6 +15,9 @@ const SAQUES_EXTREMOS := 30
 const Z_ALVO_FUNDO := Vector2(6.5, 7.8)
 ## Tempo máximo (ms, no CI sem GPU) de uma prévia da trajetória (antes: >100 ms).
 const MS_MAX_PREVIA := 40.0
+## Flutuante (com a flutuação de verdade): distância média e máxima (m) da queda até o alvo.
+const MEDIA_MAX_QUEDA_FLUTUANTE := 1.5
+const PIOR_QUEDA_FLUTUANTE := 3.0
 
 var cb: ConfigBola = load("res://data/bola_oficial.tres")
 var cq: ConfigQuadra = load("res://data/quadra_oficial.tres")
@@ -153,6 +156,7 @@ func test_flutuante_oscila_e_cai_perto() -> void:
 	var z := Contato.zona_ideal(TipoSaque.Tipo.FLUTUANTE)
 	var desvio_medio := 0.0
 	var pior_queda := 0.0
+	var queda_media := 0.0
 	var n := 12
 	for i in n:
 		contato.saque_humano(a, fis, TipoSaque.Tipo.FLUTUANTE, Vector3(-3.0 + i * 0.5, 0, -4.0 - i * 0.4), (z.x + z.y) * 0.5, res)
@@ -170,10 +174,14 @@ func test_flutuante_oscila_e_cai_perto() -> void:
 			maximo = maxf(maximo, real.posicao.distance_to(calma.posicao))
 		desvio_medio += maximo / n
 		var alvo := Vector3(-3.0 + i * 0.5, 0, -4.0 - i * 0.4)
+		# A bola sai com a flutuação de verdade do tipo: oscila em volta do ponto mirado.
 		var p: Vector3 = fis.prever_queda()["ponto"]
-		pior_queda = maxf(pior_queda, Vector2(p.x - alvo.x, p.z - alvo.z).length())
+		var erro_queda := Vector2(p.x - alvo.x, p.z - alvo.z).length()
+		pior_queda = maxf(pior_queda, erro_queda)
+		queda_media += erro_queda / n
 	verificar(desvio_medio > 0.25, "bola oscila no ar (desvio %.2f m)" % desvio_medio)
-	verificar(pior_queda < 1.5, "cai a menos de 1,5 m do alvo (%.2f m)" % pior_queda)
+	verificar(queda_media < MEDIA_MAX_QUEDA_FLUTUANTE, "cai perto do alvo em média (%.2f m)" % queda_media)
+	verificar(pior_queda < PIOR_QUEDA_FLUTUANTE, "nenhum cai longe demais do alvo (%.2f m)" % pior_queda)
 	a.free()
 
 
@@ -282,4 +290,18 @@ func test_assinatura_antiga_dos_bots_continua() -> void:
 	verificar_igual(contato.tipo_saque_atual, TipoSaque.Tipo.POR_BAIXO, "tipo guardado")
 	verificar(Contato.nome(TipoSaque.Tipo.FLUTUANTE) == "FLUTUANTE", "nome claro")
 	verificar(Contato.descricao(TipoSaque.Tipo.VIAGEM) != "", "descrição curta")
+	a.free()
+
+
+## A bola que sai do saque do jogador já voa com a flutuação do tipo (antes saía com fator 1
+## e só o Modo4x4, relançando, corrigia).
+func test_bola_do_saque_humano_sai_com_a_flutuacao_do_tipo() -> void:
+	var a := _sacador()
+	var contato := Contato.new(cc, cb, cq, SEMENTE)
+	var fis := FisicaBola.new(cb, cq)
+	var res := Contato.Resultado.new()
+	for tipo in [TipoSaque.Tipo.FLUTUANTE, TipoSaque.Tipo.POR_BAIXO]:
+		contato.saque_humano(a, fis, tipo, Vector3(0, 0, -5), 0.7, res)
+		verificar_igual(fis.fator_flutuacao, TipoSaque.dados(tipo).fator_flutuacao,
+			"bola lançada com o fator de flutuação do tipo %d" % tipo)
 	a.free()

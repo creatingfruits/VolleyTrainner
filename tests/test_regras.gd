@@ -451,3 +451,41 @@ func test_bloqueio_que_desvia_para_fora_do_proprio_lado_e_ponto_do_adversario() 
 	_cruzar(arb, -1)
 	_chao(arb, Vector3(6.0, 0, -3.0))
 	_verificar_ponto(B, M.BOLA_FORA, "bloqueio de A mandou para fora do lado de B")
+
+
+## Bola que passa por cima da fita (rolando na rede) para o outro lado e volta sem ninguém
+## do outro time tocar: a contagem de toques NÃO zera (antes o time ganhava 3 toques novos).
+func _rolar_pela_fita(arb: Arbitro, z: float) -> void:
+	var b := _bola()
+	b.posicao = Vector3(0.5, CFG_QUADRA.altura_rede + 0.1, z)
+	b.eventos = FisicaBola.Evento.TOCOU_REDE
+	b.ponto_rede = Vector3(0.5, CFG_QUADRA.altura_rede, 0.0)
+	arb.processar_bola(b)
+
+
+func test_bola_que_volta_pela_fita_nao_zera_os_toques() -> void:
+	var arb := _arbitro()
+	arb.iniciar_rally(B)
+	arb.registrar_toque(5, B, T.SAQUE, 0.0)
+	_cruzar(arb, 1)
+	arb.registrar_toque(1, A, T.MANCHETE, 1.0)
+	arb.registrar_toque(2, A, T.TOQUE, 2.0)
+	_rolar_pela_fita(arb, -0.05)  # passou para o lado de B pela fita...
+	verificar_igual(arb.lado_posse, B, "bola do lado de B: posse de B")
+	_rolar_pela_fita(arb, 0.05)  # ...e voltou sem B tocar
+	verificar_igual(arb.lado_posse, A, "voltou: posse de A")
+	verificar_igual(arb.toques, 2, "A continua com 2 toques")
+	arb.registrar_toque(3, A, T.ATAQUE, 3.0)
+	verificar(arb.rally_ativo, "3º toque de A vale")
+	arb.registrar_toque(1, A, T.MANCHETE, 3.5)
+	_verificar_ponto(B, M.QUATRO_TOQUES, "4º toque de A depois da volta pela fita")
+
+
+func test_saque_que_volta_pela_fita_continua_saque() -> void:
+	var arb := _arbitro()
+	arb.iniciar_rally(A)
+	arb.registrar_toque(1, A, T.SAQUE, 0.0)
+	_rolar_pela_fita(arb, -0.05)
+	_rolar_pela_fita(arb, 0.05)
+	arb.registrar_toque(2, A, T.MANCHETE, 1.0)
+	_verificar_ponto(B, M.SAQUE_ERRADO, "time que sacou tocou o saque que voltou")

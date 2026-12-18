@@ -81,6 +81,11 @@ var _rede_desde_ultimo_toque := false
 var _lado_bola := NENHUM
 ## Jogador do contato anterior DENTRO da posse atual (para dois toques); -1 se nenhum.
 var _jogador_anterior := -1
+## Toques e último jogador do time que mandou a bola para o outro lado, guardados quando ela
+## cruza: se ela voltar sem ninguém do outro time tocar (ex.: rolou pela fita e voltou),
+## a contagem continua de onde parou em vez de zerar.
+var _toques_ao_cruzar := 0
+var _jogador_ao_cruzar := -1
 
 
 func _init(config_regras: ConfigRegras, config_quadra: ConfigQuadra) -> void:
@@ -122,6 +127,8 @@ func iniciar_rally(sacador: int, tempo := 0.0) -> void:
 	_rede_desde_ultimo_toque = false
 	_lado_bola = sacador
 	_jogador_anterior = -1
+	_toques_ao_cruzar = 0
+	_jogador_ao_cruzar = -1
 
 
 ## Tempo de saque: chame a cada quadro com o relógio do jogo.
@@ -299,8 +306,24 @@ func _bola_passou(destino: int, dentro: bool, ponto_passagem: Vector3) -> bool:
 		if _saque_tocou_rede and not cfg.saque_na_rede_vale:
 			_falta(lado_sacador, Motivo.SAQUE_NA_REDE)
 			return true
-	_mudar_posse(destino)
+	if indo_ao_adversario:
+		_toques_ao_cruzar = toques
+		_jogador_ao_cruzar = _jogador_anterior
+		_mudar_posse(destino)
+	elif lado_posse != destino:
+		_bola_voltou(destino)
 	return false
+
+
+## A bola voltou para o lado de quem tocou por último sem o outro time encostar nela:
+## a posse volta com a mesma contagem de toques (não ganha 3 toques novos). Se foi o saque,
+## ele continua "em voo" (o próprio time não pode tocar e, se cair ali, não passou a rede).
+func _bola_voltou(destino: int) -> void:
+	lado_posse = destino
+	toques = _toques_ao_cruzar
+	_jogador_anterior = _jogador_ao_cruzar
+	if ultimo_tipo == Tipo.SAQUE and destino == lado_sacador:
+		_saque_em_voo = true
 
 
 func _bola_no_chao(ponto_chao: Vector3) -> void:
