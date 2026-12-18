@@ -247,6 +247,7 @@ func _preparar_saque() -> void:
 	contexto.ultimo_toque = null
 	contexto.toques_lado = 0
 	contexto.chamada = null
+	contexto.pedido_bola = null
 	contexto.lado_posse = placar.sacador
 	_posicionar_todos()
 	_jogador_lancou = false
@@ -303,6 +304,7 @@ func _physics_process(dt: float) -> void:
 	bola.avancar(dt)
 	_sons_do_passo()
 	_assistir_posicao(dt)
+	_pedido_automatico()
 	_disparar_armado(dt)
 	_conduzir_saque_jogador(dt)
 	_verificar_contatos()
@@ -435,6 +437,52 @@ func armar_jogador(acao: Atleta.Acao) -> void:
 	acao_armada_jogador = acao
 	_q_armada = -1.0
 	_janela_armada = jogador.controles.janela_armada_s
+
+
+## O jogador pede o levantamento ("BOLA!"): o levantador do time prioriza ele. Só faz sentido
+## para atacante, com a bola do nosso lado antes do levantamento. Devolve true se valeu.
+func pedir_bola_jogador() -> bool:
+	if not pode_pedir_bola():
+		return false
+	if contexto.pedido_bola != jogador:
+		contexto.pedir_bola(jogador)
+		if som != null:
+			som.tocar(SomJogo.CHAMADA_MINHA_M, jogador.posicao_fisica() + Vector3(0, jogador.config.altura, 0), 0.8)
+	else:
+		contexto.t_pedido = contexto.tempo
+	return true
+
+
+## Dá para pedir a bola agora? Atacante (ponta), rally rolando e o nosso time ainda não
+## levantou (quem deu o 1º toque também pode atacar).
+func pode_pedir_bola() -> bool:
+	var papel := contexto.papel(jogador)
+	if papel != ContextoJogo.Papel.PONTA_ESQUERDA and papel != ContextoJogo.Papel.PONTA_DIREITA:
+		return false
+	if contexto.fase != ContextoJogo.Fase.BOLA_EM_JOGO or jogador.controlado_por_bot:
+		return false
+	var u := contexto.ultimo_toque
+	var nosso := u != null and u.lado == jogador.lado and contexto.tipo_ultimo_toque != Atleta.Acao.BLOQUEIO
+	if nosso:
+		return contexto.toques_lado <= 1
+	# Bola vindo do adversário para o nosso lado: já dá para avisar que quer a bola.
+	return ContextoJogo.lado_do_ponto(contexto.previsao_ponto) == jogador.lado
+
+
+## Atacante correndo para a rede depois do 1º toque do time = pedindo a bola (sem botão).
+func _pedido_automatico() -> void:
+	var c := jogador.controles
+	if c == null or not c.pedido_bola_automatico or contexto.pedido_bola == jogador:
+		return
+	var u := contexto.ultimo_toque
+	if u == null or u.lado != jogador.lado or contexto.toques_lado != 1 or not pode_pedir_bola():
+		return
+	var p := jogador.posicao_fisica()
+	if absf(p.z) < c.dist_rede_pedido_m:
+		return
+	var v_rede := -jogador.velocidade.z * signf(p.z)  # velocidade na direção da rede
+	if v_rede >= c.vel_pedido_bola or (jogador.segurando_salto and jogador.no_chao()):
+		pedir_bola_jogador()
 
 
 ## Batida manual da cortada (2º toque no ATAQUE no ar): o braço desce agora, sem esperar.
@@ -571,6 +619,10 @@ func _aplicar_contato(a: Atleta) -> void:
 	contexto.qualidade_ultimo_toque = _res.qualidade
 	if a.lado != jogador.lado:
 		escolha_levantamento = -1  # a bola foi para o outro lado: a escolha antiga não vale mais
+	# O pedido de bola vale até o levantamento do time (ou até a bola mudar de lado).
+	var pedido := contexto.pedido_bola
+	if pedido != null and (a.lado != pedido.lado or contexto.toques_lado >= 2):
+		contexto.pedido_bola = null
 	if a == jogador:
 		if contexto.chamada == jogador:
 			contexto.chamada = null
@@ -588,10 +640,19 @@ func _aplicar_contato(a: Atleta) -> void:
 	for c in cerebros.values():
 		c.notificar_contato(a, _res.acao, _res.qualidade)
 	_som_contato(a, tipo)
+	_avisar_levantamento_para_jogador(a)
 	contato_feito.emit(a, _res.acao, _res.qualidade)
 	_emitir_jogada_especial(a)
 	if a == jogador:
 		mensagem.emit(_texto_qualidade(_res.qualidade), 1.2)
+
+
+## Um bot do time levantou para o jogador: avisa (a bola é dele, hora de atacar).
+func _avisar_levantamento_para_jogador(a: Atleta) -> void:
+	if a == jogador or a.lado != jogador.lado or jogador.controlado_por_bot or not cerebros.has(a):
+		return
+	if contexto.toques_lado == 2 and cerebros[a].papel_levantado() == contexto.papel(jogador):
+		mensagem.emit("SUA BOLA! Ataque!", 1.4)
 
 
 ## Escolhas de ataque de quem vai bater: o jogador (botões pequenos) ou o cérebro do bot.

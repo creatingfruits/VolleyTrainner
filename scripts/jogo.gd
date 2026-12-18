@@ -54,6 +54,9 @@ const POS_CHIP_A := Vector2(245, 380)
 const POS_CHIP_B := Vector2(140, 360)
 const POS_CHIP_C := Vector2(350, 375)
 const RAIO_CHIP := 46.0
+## Botão "BOLA!" (pedir o levantamento): aparece para os atacantes quando o time vai levantar.
+const POS_PEDIR := Vector2(480, 200)
+const RAIO_PEDIR := 52.0
 ## Só vale tocar/receber sozinho (botão de ação) se a bola vai cair a até esta distância (m).
 const DIST_ACAO_BOLA := 5.0
 ## Mais longe da rede que isto (m), o 3º toque é manchete (não dá para atacar do fundo).
@@ -154,6 +157,8 @@ func _criar_interface() -> void:
 	controles.definir_visivel(&"chip_a", false)
 	controles.definir_visivel(&"chip_b", false)
 	controles.definir_visivel(&"chip_c", false)
+	controles.adicionar_botao(&"pedir", "BOLA!", POS_PEDIR, RAIO_PEDIR)
+	controles.definir_visivel(&"pedir", false)
 	controles.botao_apertado.connect(_ao_botao)
 	controles.botao_solto.connect(_ao_botao_solto)
 	_guia = GuiaBola.new()
@@ -312,6 +317,9 @@ func _ao_apertar(id: StringName) -> void:
 		&"chamar":
 			modo.contexto.chamada = jogador
 			_mostrar("MINHA!", 0.8)
+		&"pedir":
+			if modo.pedir_bola_jogador():
+				_mostrar("BOLA! O levantador vai procurar você", 1.2)
 
 
 func _ao_soltar(id: StringName) -> void:
@@ -414,6 +422,14 @@ func _hora_de_levantar() -> bool:
 		or _acao_sugerida() == &"toque"
 
 
+## Botão "BOLA!": só para atacante, enquanto o time ainda não levantou; marcado depois de pedir.
+func _atualizar_botao_pedir() -> void:
+	var pode := not Sessao.autojogo and modo.pode_pedir_bola()
+	controles.definir_visivel(&"pedir", pode)
+	if pode:
+		controles.renomear_botao(&"pedir", "✓ BOLA!" if modo.contexto.pedido_bola == jogador else "BOLA!")
+
+
 ## Mostra e nomeia os 3 botões pequenos conforme o modo (ver _modo_chips). Ficam SEMPRE à vista
 ## para o papel (o levantador prepara a jogada antes da bola chegar).
 func _atualizar_botoes_levantamento() -> void:
@@ -510,6 +526,7 @@ func _process(delta: float) -> void:
 	controles.carga_salto = jogador.carga if jogador.estado == Atleta.Estado.CARREGANDO else -1.0
 	controles.renomear_botao(&"acao", _rotulo_acao())
 	_atualizar_botoes_levantamento()
+	_atualizar_botao_pedir()
 	feedback.atualizar(_dt_real, delta, Sessao.ajudas_visuais)
 	_atualizar_camera_lenta()
 	_atualizar_guia_bola()
@@ -567,6 +584,10 @@ func _atualizar_marcadores() -> void:
 		_marcador.mostrar(modo.alvo_jogador(Atleta.Acao.MANCHETE), "OUTRO LADO" if passa else "LEVANTADOR")
 	elif sugerida == &"ataque" and jogador.no_chao() and c.lado_posse == jogador.lado:
 		_marcador.mostrar(jogador.ponto_mirado(quadra), "3º TOQUE")
+	elif c.toques_lado == 1 and c.lado_posse == jogador.lado and modo.pode_pedir_bola():
+		# Time vai levantar: mostra onde o atacante começa a passada (transição para o ataque).
+		var f := modo.formacao
+		_marcador.mostrar(f.posicao(f.transicao, c.papel(jogador), jogador.lado), "IR ATACAR")
 	else:
 		_marcador.esconder()
 

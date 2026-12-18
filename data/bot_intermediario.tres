@@ -25,6 +25,10 @@ chance_saque_viagem = 0.1
 carga_salto_ataque = 1.0
 peso_leitura_sinal = 0.7
 tecnica = 0.75
+; Jogadas combinadas: bola de meia e de tempo às vezes.
+peso_jogada_meia = 0.3
+peso_jogada_tempo = 0.25
+chance_isca_no_tempo = 0.35
 ; Jogadas criativas (levantador, segunda, combinação, ataque).
 fuga_bloqueio = 0.4
 peso_altura_rapida = 0.0

@@ -32,6 +32,10 @@ var altura_lev := 1  # 0 rápida, 1 média, 2 alta
 var habilidade := 0.6
 ## Quanto tempo (s) o humano segura ATAQUE antes de soltar (mín, máx).
 var carga_ataque_s := Vector2(0.12, 0.35)
+## Chance de ir para a posição de ataque depois do 1º toque do time (1 = sempre; menos = fica parado,
+## como um jogador que ainda não aprendeu a transição).
+var transicao := 1.0
+var _vai_transicao := true
 
 var plano := Plano.NADA
 var _replanejar_em := 0.0
@@ -552,6 +556,8 @@ func _base() -> Vector3:
 	var nosso := c.ultimo_toque != null and c.ultimo_toque.lado == jog.lado \
 		and c.tipo_ultimo_toque != Atleta.Acao.ATAQUE
 	if nosso:
+		if not _vai_transicao:
+			return jog.posicao_fisica()
 		return f.posicao(f.transicao, papel, jog.lado)
 	return f.posicao(f.defesa_meio, papel, jog.lado)
 
@@ -728,6 +734,8 @@ func _reacao() -> float:
 # =================================================================== Eventos
 
 func _ao_contato(a: Atleta, acao: Atleta.Acao, q: float) -> void:
+	if a.lado == jog.lado and _c().toques_lado == 1:
+		_vai_transicao = rng.randf() < transicao
 	if a == jog:
 		m.registrar_contato_jogador(self, acao, q)
 		if plano == Plano.RECEBER or plano == Plano.LEVANTAR:

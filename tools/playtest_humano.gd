@@ -5,6 +5,7 @@
 ## Uso (rápido, sem tela; --fixed-fps faz cada quadro valer 1/120 s e roda o mais rápido possível):
 ##   godot --headless --path . --fixed-fps 120 -s res://tools/playtest_humano.gd -- [opções]
 ## Opções: pontos=30 sets=12 semente=1 cenarios=partida,levantamento,botoes papeis=0,1,2,3 habilidade=0.6
+##   transicao=1.0 (chance de ir para a rede depois do 1º toque) pedido_auto=1 (pedir a bola correndo)
 ## Sai com código 1 se encontrar estado preso (botão que para de funcionar etc.).
 extends SceneTree
 
@@ -13,7 +14,7 @@ const Metricas := preload("res://tools/playtest/metricas.gd")
 const TEMPO_MAX_POR_RODADA := 600.0
 
 var opts := {"pontos": "30", "sets": "12", "semente": "1", "cenarios": "partida,levantamento,botoes",
-	"papeis": "0,1,2,3", "habilidade": "0.6"}
+	"papeis": "0,1,2,3", "habilidade": "0.6", "transicao": "1.0", "pedido_auto": "1"}
 var m := Metricas.new()
 var _semente := 1
 
@@ -72,6 +73,8 @@ func _jogar(cenario: String, papel: int, pontos: int, extra: Dictionary) -> void
 		var h: Node = Humano.new()
 		h.cenario = cenario
 		h.habilidade = float(opts["habilidade"])
+		h.transicao = float(opts["transicao"])
+		cena.controles_cfg.pedido_bola_automatico = opts["pedido_auto"] == "1"
 		for k in extra:
 			if k in h:
 				h.set(k, extra[k])

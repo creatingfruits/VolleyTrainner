@@ -107,6 +107,7 @@ func registrar_contato_jogador(h, acao: Atleta.Acao, q: float) -> void:
 
 func registrar_contato_outro(h, a: Atleta, acao: Atleta.Acao, _q: float) -> void:
 	var lado: int = h.jog.lado
+	_registrar_levantamento_bot(h, a, acao)
 	var novos: Array[Dictionary] = []
 	for p in _pendentes:
 		match p["tipo"]:
@@ -128,6 +129,21 @@ func registrar_contato_outro(h, a: Atleta, acao: Atleta.Acao, _q: float) -> void
 			"bloqueio":
 				pass
 	_pendentes = novos
+
+
+## Levantamento de um bot do time do jogador (2º toque): foi para o jogador ou para outro?
+func _registrar_levantamento_bot(h, a: Atleta, acao: Atleta.Acao) -> void:
+	var modo: Modo4x4 = h.modo
+	var c := modo.contexto
+	if a.lado != h.jog.lado or a == h.jog or c.toques_lado != 2 or not modo.cerebros.has(a):
+		return
+	if acao != Atleta.Acao.TOQUE and acao != Atleta.Acao.MANCHETE:
+		return
+	var papel: int = modo.cerebros[a].papel_levantado()
+	if papel < 0:
+		return
+	inc("set_bot_total")
+	inc("set_para_jogador" if papel == c.papel(h.jog) else "set_para_outro")
 
 
 func registrar_ponto(h, vencedor: int, motivo: int) -> void:

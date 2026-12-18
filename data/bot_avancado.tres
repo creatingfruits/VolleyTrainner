@@ -43,6 +43,10 @@ chance_segunda = 0.07
 chance_levantar_pulando = 0.35
 chance_combinacao = 0.35
 chance_morder_isca = 0.5
+; Jogadas combinadas: o avançado varia muito (tempo, meia, isca correndo no meio).
+peso_jogada_meia = 0.45
+peso_jogada_tempo = 0.6
+chance_isca_no_tempo = 0.6
 chance_finta = 0.6
 peso_forca_suave = 0.3
 peso_forca_media = 0.5

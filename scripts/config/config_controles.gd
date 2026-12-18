@@ -48,6 +48,14 @@ extends Resource
 @export var escala_bola_por_metro := 0.035
 @export var escala_bola_max := 2.4
 
+@export_group("Pedir a bola")
+## Atacante correndo para a rede (m/s na direção dela) depois do 1º toque do time pede a bola
+## sozinho ("BOLA!"), como no vôlei de verdade. false = só pelo botão.
+@export var pedido_bola_automatico := true
+@export var vel_pedido_bola := 1.6
+## Mais perto da rede que isto (m) não precisa correr: só o botão pede.
+@export var dist_rede_pedido_m := 1.2
+
 @export_group("Levantamento")
 ## Altura máxima da bola (m) em cada opção: rápida, média, alta.
 @export var apices_levantamento: Array[float] = [3.9, 4.5, 5.4]

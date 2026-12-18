@@ -76,6 +76,9 @@ func _base() -> ConfigBot:
 	var c := _cfg("avancado")
 	c.chance_segunda = 0.0
 	c.chance_combinacao = 0.0
+	c.peso_jogada_meia = 0.0
+	c.peso_jogada_tempo = 0.0
+	c.chance_isca_no_tempo = 0.0
 	c.chance_finta = 0.0
 	c.peso_bola_fundo = 0.0
 	c.chance_decisao_tardia = 0.0

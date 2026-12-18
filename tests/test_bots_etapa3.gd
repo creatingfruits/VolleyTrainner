@@ -13,8 +13,14 @@ static var _cache: Dictionary = {}
 var form: Formacao4x4 = load("res://data/formacao_4x4.tres")
 
 
+## Configuração do nível sem as jogadas combinadas (meia/tempo): estes testes medem a mecânica
+## da passada, do bloqueio e dos sinais; as jogadas têm testes próprios (test_jogadas_time.gd).
 func _cfg(nivel: String) -> ConfigBot:
-	return load("res://data/bot_%s.tres" % nivel)
+	var c := (load("res://data/bot_%s.tres" % nivel) as ConfigBot).duplicate() as ConfigBot
+	c.peso_jogada_meia = 0.0
+	c.peso_jogada_tempo = 0.0
+	c.chance_isca_no_tempo = 0.0
+	return c
 
 
 ## Rallies com saque e atletas variados (como no jogo): carga/pico dos ataques e

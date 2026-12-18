@@ -73,8 +73,20 @@ enum PreferenciaBloqueio { SIMPLES, DUPLO, MISTO }
 ## Pesos da distribuição (passe A usa todos; B só as pontas; C a ponta mais segura).
 @export var peso_levantar_ponta_esquerda := 1.0
 @export var peso_levantar_ponta_direita := 0.8
-## O humano só é opção de levantamento se estiver a menos disso (m) do ponto de ataque dele.
-@export var distancia_max_humano_pronto := 3.8
+## O humano só é opção de levantamento se estiver a menos disso (m) do ponto de ataque dele
+## (se ele não chegar, os bots salvam a bola). Generoso: o jogo é para o jogador atacar.
+@export var distancia_max_humano_pronto := 7.0
+## Multiplica o peso do jogador humano na distribuição (é um treino: ele precisa de bolas).
+@export var peso_levantar_humano := 1.6
+## Atacante que pediu a bola ("BOLA!" ou correndo para a rede): o peso dele é multiplicado por isto.
+@export var peso_pedido_bola := 6.0
+## O pedido de bola vale por este tempo (s), se o time não levantar antes.
+@export var duracao_pedido_bola := 2.5
+## Distribuição do jogo: quanto o levantador evita repetir sempre o mesmo atacante
+## (0 = ignora; 1 = alterna bastante). Usa os levantamentos recentes do time.
+@export_range(0.0, 2.0, 0.01) var equilibrio_distribuicao := 0.6
+## A cada levantamento, os anteriores passam a pesar isto (memória curta do levantador).
+@export_range(0.0, 1.0, 0.01) var decaimento_distribuicao := 0.8
 ## Bola de fundo (pipe): quem ataca saindo de trás da linha de 3 m (o líbero se libero_ataca;
 ## senão uma ponta). Só com passe A. 0 desliga.
 @export var peso_bola_fundo := 0.0
@@ -118,6 +130,26 @@ enum PreferenciaBloqueio { SIMPLES, DUPLO, MISTO }
 @export_range(0.0, 1.0, 0.01) var chance_morder_isca := 0.4
 ## Atacante só está pronto para a combinação se estiver a menos disso (m) do ponto de ataque.
 @export var distancia_max_isca := 4.5
+
+@export_group("Jogadas combinadas")
+## Variações do ponto de ataque escolhidas pelo levantador (passe A/B): bola na ponta,
+## bola de meia (mais para dentro) e bola de tempo (rápida colada no levantador, na frente
+## ou nas costas). Pesos relativos; 0 desliga a variação.
+@export var peso_jogada_ponta := 1.0
+@export var peso_jogada_meia := 0.0
+@export var peso_jogada_tempo := 0.0
+## Quanto (m) a bola de meia entra da ponta para o meio da rede.
+@export var deslocamento_meia := 1.5
+## Distância (m) do levantador ao ponto da bola de tempo (na frente ou nas costas dele).
+@export var distancia_tempo_levantador := 1.3
+## Só dá bola de tempo para quem está a menos disso (m) do ponto (precisa chegar rápido).
+@export var distancia_max_tempo := 4.2
+## Na combinação, chance de a isca correr a bola de tempo no meio (em vez de atacar na ponta dela).
+@export_range(0.0, 1.0, 0.01) var chance_isca_no_tempo := 0.0
+## Onde o atacante espera a bola: este tanto (m) atrás do ponto de ataque (início da passada).
+@export var recuo_inicio_passada := 2.2
+## O levantamento "é da jogada" se desce a menos disso (m) do ponto combinado.
+@export var raio_ponto_jogada := 2.5
 
 @export_group("Opções de ataque")
 ## Das largadas planejadas, fração que vira finta (ataque com finta: toque macio por cima do

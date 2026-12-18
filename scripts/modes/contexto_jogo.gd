@@ -38,6 +38,38 @@ var previsao_tempo := 0.0
 var chamada: Atleta
 ## Tempo do jogo (s), para tempos de reação.
 var tempo := 0.0
+## Atacante que pediu o levantamento ("BOLA!"): o levantador do time prioriza quem pediu.
+## Vale até o levantamento do time (o modo limpa) ou por 'duracao_pedido' s.
+var pedido_bola: Atleta
+var t_pedido := -100.0
+## Levantamentos recentes de cada time por papel (lado -> {papel: peso que decai}),
+## para o levantador distribuir o jogo e não esquecer nenhum atacante.
+var distribuicao := {1: {}, -1: {}}
+
+
+## Quem do time 'lado' pediu a bola há menos de 'duracao' s (null se ninguém).
+func pedido_valido(lado: int, duracao: float) -> Atleta:
+	if pedido_bola == null or pedido_bola.lado != lado or tempo - t_pedido > duracao:
+		return null
+	return pedido_bola
+
+
+func pedir_bola(a: Atleta) -> void:
+	pedido_bola = a
+	t_pedido = tempo
+
+
+## Registra um levantamento do time para 'papel' (os anteriores pesam cada vez menos).
+func registrar_distribuicao(lado: int, papel_alvo: int, decaimento: float) -> void:
+	var d: Dictionary = distribuicao[lado]
+	for k in d:
+		d[k] = d[k] * decaimento
+	d[papel_alvo] = float(d.get(papel_alvo, 0.0)) + 1.0
+
+
+## Peso recente de levantamentos para 'papel' no time 'lado'.
+func levantamentos_recentes(lado: int, papel_alvo: int) -> float:
+	return float(distribuicao[lado].get(papel_alvo, 0.0))
 
 
 func atletas_do_lado(lado: int) -> Array[Atleta]:

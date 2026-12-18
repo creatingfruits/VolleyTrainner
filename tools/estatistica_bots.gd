@@ -24,6 +24,16 @@ func _initialize() -> void:
 		sim.autorizar_saque()
 		sim.rodar(20.0)
 		toques += sim.toques.size()
+		# Levantamentos (2º toque) que viraram ataque do próprio time no toque seguinte.
+		for j in sim.toques.size() - 1:
+			var t: SimuladorRally.Toque = sim.toques[j]
+			if t.toque_do_lado != 2:
+				continue
+			var prox: SimuladorRally.Toque = sim.toques[j + 1]
+			var atacou := prox.atleta.lado == t.atleta.lado and prox.acao == Atleta.Acao.ATAQUE
+			total["~levantamentos"] = int(total.get("~levantamentos", 0)) + 1
+			if atacou:
+				total["~levantamentos_atacados"] = int(total.get("~levantamentos_atacados", 0)) + 1
 		for c in sim.cerebros:
 			if c == null:
 				continue

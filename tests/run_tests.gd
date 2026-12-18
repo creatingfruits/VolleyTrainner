@@ -1,13 +1,17 @@
 ## Executor dos testes: godot --headless --path . -s res://tests/run_tests.gd
 ## Sai com código 1 se algum teste falhar (assim o GitHub mostra ❌).
+## Filtro opcional: ... -- test_bots (só os arquivos cujo nome contém algum dos textos).
 extends SceneTree
 
 
 func _initialize() -> void:
 	var total := 0
 	var falhou := 0
+	var filtros := OS.get_cmdline_user_args()
 	for arquivo in DirAccess.get_files_at("res://tests"):
 		if not (arquivo.begins_with("test_") and arquivo.ends_with(".gd")):
+			continue
+		if not filtros.is_empty() and not Array(filtros).any(func(f): return f in arquivo):
 			continue
 		var script: GDScript = load("res://tests/" + arquivo)
 		for metodo in script.get_script_method_list():
