@@ -36,12 +36,12 @@ static func sortear(pesos: PackedFloat32Array, variedade: float, rng: RandomNumb
 ## Escolhe o tipo de ataque pelas tendências. 'linha_coberta' (0–1) = quanto o bloqueio
 ## adversário fecha a paralela; 'tem_bloqueio' libera a opção de explorar o bloqueio.
 static func escolher_ataque(cfg: ConfigBot, rng: RandomNumberGenerator, linha_coberta: float,
-		tem_bloqueio: bool) -> TipoAtaque:
+		tem_bloqueio: bool, bonus_explorar := 0.0) -> TipoAtaque:
 	var pesos := PackedFloat32Array([
 		cfg.peso_diagonal,
 		cfg.peso_paralela * (1.0 - cfg.leitura_bloqueio * linha_coberta),
 		cfg.peso_largada * (1.0 + cfg.leitura_bloqueio * (1.0 if tem_bloqueio else -0.5)),
-		cfg.peso_explorar_bloqueio if tem_bloqueio else 0.0,
+		(cfg.peso_explorar_bloqueio * (1.0 + bonus_explorar * linha_coberta * 3.0)) if tem_bloqueio else 0.0,
 	])
 	return sortear(pesos, cfg.variedade_jogadas, rng) as TipoAtaque
 

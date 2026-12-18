@@ -41,3 +41,8 @@ peso_forca_media = 0.4
 peso_forca_forte = 1.0
 chance_efeito_lado = 0.2
 chance_efeito_baixo = 0.15
+; Leitura da defesa e cobertura.
+amostras_alvo_ataque = 5
+folga_levantamento_ruim = 1.2
+amostras_alvo_saque = 4
+chance_saque_na_brecha = 0.5

@@ -40,3 +40,11 @@ peso_altura_alta = 1.0
 chance_decisao_tardia = 0.0
 chance_levantar_enganando = 0.05
 chance_morder_isca = 0.0
+; Leitura da defesa e cobertura: iniciante quase não procura brechas.
+amostras_alvo_ataque = 2
+ruido_alvo_ataque = 1.5
+folga_levantamento_ruim = 0.8
+distancia_max_atacante_levantamento = 3.0
+amostras_alvo_saque = 2
+chance_saque_na_brecha = 0.3
+z_cobertura_largada = 0.0

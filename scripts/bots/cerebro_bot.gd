@@ -23,6 +23,8 @@ const G := 9.81
 const TAM_HISTORICO := 72
 ## Passo de simulação de referência (o jogo e o simulador rodam a 120 Hz).
 const PASSO_REF := 1.0 / 120.0
+## Meta do atleta que o SimuladorRally controla como "humano de mentira" (testes/estatística).
+const META_HUMANO_SIMULADO := &"humano_simulado"
 
 var atleta: Atleta
 var contexto: ContextoJogo
@@ -99,6 +101,8 @@ var _morde_isca := false
 var _mordeu := false
 var _ataque_decidido := false
 var _finta_planejada := false
+var _espaco_alvo := 0.0         # nota (m) do alvo do ataque: distância ao defensor mais próximo
+var _nota_ultimo_alvo := 0.0
 
 # Bloqueio
 var _bloqueio_pos := Vector3.ZERO
@@ -215,7 +219,7 @@ func notificar_contato(quem: Atleta, _acao_contato: Atleta.Acao, _qualidade: flo
 func notificar_saque_autorizado() -> void:
 	if not _saque_decidido:
 		_decidir_saque()
-	_alvo_bola = Formacao4x4.espelhar(TaticaBot.alvo_saque(cfg, contexto.quadra, rng), atleta.lado)
+	_alvo_bola = Formacao4x4.espelhar(_alvo_saque_na_brecha(), atleta.lado)
 	_acao = Atleta.Acao.SAQUE_BATER
 	_plano = Plano.SACAR
 	_saque = EstadoSaque.LANCAR
@@ -307,6 +311,8 @@ func _assumir(k: int) -> void:
 
 
 ## Quem do meu time vai na bola: a chamada vale; senão menor "custo" (tempo + papel).
+## O humano só conta se estiver claramente indo na bola (chamou "MINHA!" ou corre para ela);
+## senão, passado o prazo, os bots assumem (a bola nunca cai entre dois sem ninguém pegar).
 func _escolher_dono(k: int) -> Atleta:
 	var c := _chamada_valida()
 	if c != null:
@@ -318,12 +324,10 @@ func _escolher_dono(k: int) -> Atleta:
 			return att
 	var melhor: Atleta = null
 	var menor := INF
-	# Humano sem "MINHA!" até o prazo: com ajudar_humano, os bots tiram ele da escolha.
-	var humano_fora := cfg.ajudar_humano and _relogio - _t_ultimo_contato >= cfg.prazo_ajuda_humano
 	for b in contexto.atletas:
 		if b.lado != atleta.lado or b == excluir:
 			continue
-		if humano_fora and e_humano(b):
+		if e_humano(b) and _humano_fora_da_jogada(b):
 			continue
 		var custo := _custo(b, k)
 		if custo < menor:
@@ -338,8 +342,35 @@ func _escolher_dono(k: int) -> Atleta:
 	return melhor
 
 
+## O humano não vai nessa bola: sem ajuda ligada ele nunca sai da jogada; com ajuda, sai se
+## o prazo passou e ele nem chamou nem corre para ela, ou se não chega a tempo.
+func _humano_fora_da_jogada(h: Atleta) -> bool:
+	if not cfg.ajudar_humano:
+		return false
+	if _relogio - _t_ultimo_contato < cfg.prazo_ajuda_humano:
+		return false
+	if _i_ref < 0:
+		return false
+	if not _humano_vai_na_bola(h):
+		return true
+	return _tempo_chegar_de(h, _pref) > leitura.tempo(_i_ref) - _relogio + cfg.folga_humano_alcance
+
+
+## O humano chamou "MINHA!" ou está correndo na direção da bola.
+func _humano_vai_na_bola(h: Atleta) -> bool:
+	if contexto.chamada == h:
+		return true
+	var d := Vector3(_pref.x - h.posicao_fisica().x, 0, _pref.z - h.posicao_fisica().z)
+	if d.length() < 0.6 and leitura.tempo(_i_ref) - _relogio < 0.5:
+		return true  # embaixo da bola e ela já chega: é a hora de ele bater
+	var v := Vector3(h.velocidade.x, 0, h.velocidade.z)
+	return v.dot(d.normalized()) >= cfg.vel_humano_indo
+
+
 ## O atleta é o jogador humano (não controlado por bot)?
 static func e_humano(b: Atleta) -> bool:
+	if b.has_meta(META_HUMANO_SIMULADO):
+		return true
 	return b is AtletaJogador and not (b as AtletaJogador).controlado_por_bot
 
 
@@ -387,6 +418,12 @@ func _levantador_recebeu_primeira() -> bool:
 func _chamada_valida() -> Atleta:
 	var c := contexto.chamada
 	if c != null and c != atleta and c.lado == atleta.lado:
+		# "MINHA!" do humano que não chega a tempo não vale: os bots salvam a bola.
+		if cfg.ajudar_humano and e_humano(c) and _i_ref >= 0 \
+				and _relogio - _t_ultimo_contato >= cfg.prazo_ajuda_humano \
+				and _tempo_chegar_de(c, _pref) > leitura.tempo(_i_ref) - _relogio + 3.0 * cfg.folga_humano_alcance \
+				and _tempo_chegar_de(atleta, _pref) < leitura.tempo(_i_ref) - _relogio:
+			return null
 		return c
 	return null
 
@@ -503,6 +540,7 @@ func _planejar_defesa_contra_ataque() -> void:
 			_bloqueio_em_dupla = false
 			parceiro = -1
 	if papel != ContextoJogo.Papel.LEVANTADOR and papel != parceiro:
+		_cobrir_largada(papel, parceiro, pa)
 		return
 	_defendendo = false
 	var hw := contexto.quadra.meia_largura() - 0.4
@@ -524,6 +562,31 @@ func _planejar_defesa_contra_ataque() -> void:
 		and rng_criativo.randf() < cfg.chance_morder_isca
 	_mordeu = false
 	_plano = Plano.BLOQUEAR
+
+
+## Há bloqueio formado: um dos defensores (o ponta do lado oposto ao ataque, ou o líbero se o
+## ataque é no meio) sobe para o meio da quadra, atrás do bloqueio, e cobre a largada/bola que
+## sobra dele; os outros ficam na linha e na diagonal funda. Todos os cérebros calculam igual.
+func _cobrir_largada(papel: int, parceiro: int, pa: Vector3) -> void:
+	if cfg.z_cobertura_largada <= 0.0 or papel == parceiro:
+		return
+	var xl := pa.x * atleta.lado
+	var cobridor := ContextoJogo.Papel.LIBERO
+	if xl < -1.5:
+		cobridor = ContextoJogo.Papel.PONTA_DIREITA
+	elif xl > 1.5:
+		cobridor = ContextoJogo.Papel.PONTA_ESQUERDA
+	var quem := contexto.atleta_com_papel(atleta.lado, cobridor)
+	if cobridor == parceiro or (quem != null and e_humano(quem)):
+		cobridor = ContextoJogo.Papel.LIBERO
+	if papel != cobridor:
+		return
+	var b := _local(_alvo_pos)
+	# Um pouco para o lado do bloqueio, sem sair da zona do ponta.
+	b.x = lerpf(b.x, clampf(xl * 0.5, -2.0, 2.0), cfg.fracao_cobertura_largada)
+	b.z = cfg.z_cobertura_largada
+	_alvo_pos = _mundo(b)
+	_base_defesa = _alvo_pos
 
 
 ## Decisão de bloqueio duplo que todo o time calcula igual (sem combinar).
@@ -1138,7 +1201,11 @@ func _atacante_pronto(papel: int) -> bool:
 		return false
 	var pa := formacao.posicao(formacao.pontos_ataque, papel, atleta.lado)
 	var p := b.posicao_fisica()
-	return Vector2(pa.x - p.x, pa.z - p.z).length() <= cfg.distancia_max_atacante_pronto
+	# Humano longe da rede e sem se mexer não é opção de levantamento (o bot não o põe em apuros).
+	var lim := cfg.distancia_max_atacante_pronto
+	if e_humano(b):
+		lim = cfg.distancia_max_humano_pronto
+	return Vector2(pa.x - p.x, pa.z - p.z).length() <= lim
 
 
 ## Alvo no chão do levantamento, calculado na hora do contato (a partir de onde a bola está).
@@ -1161,6 +1228,8 @@ func _alvo_levantamento_agora() -> Vector3:
 # ---------------- Ataque ----------------
 
 ## Atacante que o levantamento procura: o dono do ponto de ataque mais perto de onde a bola desce.
+## Levantamento ruim (longe de todos os pontos) também tem dono: quem chega primeiro, para o ataque
+## nunca virar bola de graça só porque o levantador (humano) mandou a bola para um lugar estranho.
 func _atacante_do_levantamento() -> Atleta:
 	var m := _jogada_do_time()
 	if not m.is_empty() and m["pipe"] >= 0:
@@ -1172,15 +1241,20 @@ func _atacante_do_levantamento() -> Atleta:
 		return null
 	var p := leitura.pos[i]
 	var melhor: Atleta = null
-	var menor := 3.0
+	var menor := cfg.distancia_max_atacante_levantamento
 	for papel in [ContextoJogo.Papel.PONTA_ESQUERDA, ContextoJogo.Papel.PONTA_DIREITA, ContextoJogo.Papel.LIBERO]:
 		if papel == ContextoJogo.Papel.LIBERO and (cfg.peso_bola_fundo <= 0.0 or not cfg.libero_ataca):
 			continue
 		var b := contexto.atleta_com_papel(atleta.lado, papel)
 		if b == null or b == contexto.ultimo_toque:
 			continue
+		if e_humano(b) and _humano_fora_da_jogada(b):
+			continue
 		var pa := formacao.posicao(formacao.pontos_ataque, papel, atleta.lado)
 		var d := Vector2(pa.x - p.x, pa.z - p.z).length()
+		# Quem já está perto da bola (mais do que do próprio ponto) também conta.
+		var bp := b.posicao_fisica()
+		d = minf(d, Vector2(bp.x - p.x, bp.z - p.z).length() + 0.8)
 		if d < menor:
 			menor = d
 			melhor = b
@@ -1195,7 +1269,7 @@ func _ataque_viavel(b: Atleta) -> bool:
 		return false
 	var p := leitura.pos[i]
 	var folga_fundo := cfg.folga_ataque_de_fundo if not _jogada_do_time().is_empty() and _jogada_do_time()["pipe"] == contexto.papel(b) else 0.0
-	if p.z * atleta.lado > contexto.quadra.linha_ataque + 1.5 + folga_fundo:
+	if p.z * atleta.lado > contexto.quadra.linha_ataque + cfg.folga_levantamento_ruim + folga_fundo:
 		return false
 	var folga := 0.0 if b == atleta else 0.3
 	var bp := b.posicao_fisica()
@@ -1211,7 +1285,7 @@ func _planejar_ataque() -> void:
 	# Quem já está indo para a rede conta como bloqueio (ele ainda está se formando na hora de planejar).
 	if bloqueio.y <= 0.0 and _carga_bloqueio_em(pa.x) > 0.4:
 		bloqueio.y = 1.0
-	_tipo_ataque = TaticaBot.escolher_ataque(cfg, rng, bloqueio.x, bloqueio.y > 0.0)
+	_tipo_ataque = TaticaBot.escolher_ataque(cfg, rng, bloqueio.x, bloqueio.y > 0.0, cfg.bonus_explorar_bloqueio_coberto)
 	var m := _jogada_do_time()
 	_pipe = not m.is_empty() and m["pipe"] == contexto.papel(atleta)
 	opcoes_ataque = null
@@ -1219,7 +1293,7 @@ func _planejar_ataque() -> void:
 	# Largada: toque no ar ou, com chance_finta, finta (ataque com opcoes.finta, toque macio por cima do bloqueio).
 	_finta_planejada = _tipo_ataque == TaticaBot.TipoAtaque.LARGADA and not _pipe and rng_criativo.randf() < cfg.chance_finta
 	_acao = Atleta.Acao.TOQUE if _tipo_ataque == TaticaBot.TipoAtaque.LARGADA and not _finta_planejada else Atleta.Acao.ATAQUE
-	_alvo_bola = _mundo(TaticaBot.alvo_ataque(_tipo_ataque, pa, cfg, contexto.quadra, rng))
+	_alvo_bola = _mundo(_melhor_alvo_ataque(_tipo_ataque, pa))
 	var isca := _mundo(TaticaBot.alvo_ataque(TaticaBot.tipo_isca(_tipo_ataque), pa, cfg, contexto.quadra, rng))
 	# Sinal do corpo: honesto (aponta a direção real) ou finta (aponta a isca), sorteado pelo disfarce.
 	sinal_honesto = rng.randf() >= cfg.disfarce_sinais
@@ -1254,7 +1328,14 @@ func _decidir_na_hora_do_ataque() -> void:
 	if bloqueio.y <= 0.0 and _carga_bloqueio_em(pa.x) > 0.4:
 		bloqueio.y = 1.0
 	var finta := _finta_planejada
+	# A defesa já se mexeu: relê as brechas. Só com o corpo fintando (sinal honesto não se trai).
+	if not _pipe and not sinal_honesto:
+		var antes := _nota_alvo(_local(_alvo_bola), pa)
+		var novo := _melhor_alvo_ataque(_tipo_ataque, pa)
+		if _nota_ultimo_alvo > antes + 0.4:
+			_alvo_bola = _mundo(novo)
 	var alvo_local := _local(_alvo_bola)
+	_espaco_alvo = _nota_alvo(alvo_local, pa)
 	opcoes_ataque = _escolher_opcoes_ataque(pa, alvo_local, bloqueio, finta)
 
 
@@ -1274,11 +1355,19 @@ func _escolher_opcoes_ataque(pa: Vector3, alvo_local: Vector3, bloqueio: Vector2
 		var z := absf(b.posicao_fisica().z)
 		if z > 2.4 and z < cfg.profundidade_defesa_adiantada:
 			adiantada = true
-	var pesos := PackedFloat32Array([cfg.peso_forca_suave * (2.5 if adiantada else 1.0),
-		cfg.peso_forca_media, cfg.peso_forca_forte * (1.0 if bloqueio.y > 0.0 else 1.4)])
+	# Brecha grande (alvo longe de qualquer defensor): bate forte; defesa colada no alvo: controla.
+	var livre := _espaco_alvo >= cfg.espaco_livre_bater_forte
+	var f_forte := 1.0 if bloqueio.y > 0.0 else 1.4
+	if livre:
+		f_forte *= 1.6
+	var f_suave := 2.5 if adiantada else 1.0
+	if livre:
+		f_suave *= 0.5
+	var pesos := PackedFloat32Array([cfg.peso_forca_suave * f_suave, cfg.peso_forca_media, cfg.peso_forca_forte * f_forte])
 	if pesos[0] + pesos[1] + pesos[2] <= 0.0:
 		pesos[2] = 1.0
-	op.forca = OpcoesAtaque.FORCAS[TaticaBot.sortear(pesos, cfg.variedade_jogadas, rng_criativo)]
+	# A força varia menos que a direção: bola fraca à toa só atrapalha o próprio time.
+	op.forca = OpcoesAtaque.FORCAS[TaticaBot.sortear(pesos, cfg.variedade_jogadas * 0.5, rng_criativo)]
 	var com_bloqueio := bloqueio.y > 0.0
 	var direcional := _tipo_ataque == TaticaBot.TipoAtaque.DIAGONAL or _tipo_ataque == TaticaBot.TipoAtaque.PARALELA
 	if com_bloqueio and direcional and rng_criativo.randf() < cfg.chance_efeito_baixo:
@@ -1286,6 +1375,45 @@ func _escolher_opcoes_ataque(pa: Vector3, alvo_local: Vector3, bloqueio: Vector2
 	elif com_bloqueio and rng_criativo.randf() < cfg.chance_efeito_lado * (0.5 + 0.5 * bloqueio.x):
 		op.efeito = OpcoesAtaque.Efeito.ESQUERDA if alvo_local.x < pa.x else OpcoesAtaque.Efeito.DIREITA
 	return op
+
+
+## Escolhe o alvo do ataque lendo a defesa: sorteia alguns alvos do tipo pedido e fica com o
+## de maior nota (mais longe dos defensores e do bloqueio). Devolve local; a nota fica em _nota_ultimo_alvo.
+func _melhor_alvo_ataque(tipo: TaticaBot.TipoAtaque, pa: Vector3) -> Vector3:
+	var melhor := TaticaBot.alvo_ataque(tipo, pa, cfg, contexto.quadra, rng)
+	_nota_ultimo_alvo = -INF
+	for _k in maxi(cfg.amostras_alvo_ataque, 1):
+		var t := TaticaBot.alvo_ataque(tipo, pa, cfg, contexto.quadra, rng)
+		var n := _nota_alvo(t, pa) + rng_criativo.randf() * cfg.ruido_alvo_ataque
+		if n > _nota_ultimo_alvo:
+			_nota_ultimo_alvo = n
+			melhor = t
+	_nota_ultimo_alvo = _nota_alvo(melhor, pa)
+	return melhor
+
+
+## Nota (m) de um alvo local: distância ao defensor adversário mais próximo (limitada), menos o
+## risco de a bola esbarrar no bloqueio que cobre a linha do ataque.
+func _nota_alvo(t: Vector3, pa: Vector3) -> float:
+	var cap := cfg.distancia_cobertura_defensor
+	var d_def := cap
+	var risco := 0.0
+	# Onde a bola cruza a rede, vista do atacante (para saber quem a bloqueia).
+	var x_rede := pa.x
+	if pa.z - t.z > 0.1:
+		x_rede = pa.x + (t.x - pa.x) * pa.z / (pa.z - t.z)
+	for b in contexto.atletas:
+		if b.lado == atleta.lado:
+			continue
+		var bl := _local(b.posicao_fisica())
+		if absf(bl.z) < 1.6 and t.z < -2.6:
+			# Bloqueador: só cobre alvos que passam pela mão dele.
+			risco = maxf(risco, clampf(1.0 - absf(bl.x - x_rede) / 1.5, 0.0, 1.0))
+			continue
+		# Defensor: a bola leva tempo para chegar; ele corre em direção ao alvo.
+		var d := Vector2(bl.x - t.x, bl.z - t.z).length()
+		d_def = minf(d_def, d)
+	return d_def - cfg.peso_bloqueio_alvo * risco * cfg.leitura_bloqueio
 
 
 ## (linha coberta 0–1, há bloqueio 0/1) olhando os adversários perto da rede.
@@ -1301,6 +1429,33 @@ func _bloqueio_adversario(pa: Vector3) -> Vector2:
 			if absf(pa.x) > 0.8 and signf(bx) == signf(pa.x) and absf(bx) >= absf(pa.x) - 0.6:
 				coberta = 1.0
 	return Vector2(coberta, tem)
+
+
+## Alvo (local, lado adversário em z<0) do saque: com 'chance_saque_na_brecha' escolhe, entre vários
+## candidatos, o mais longe dos recebedores adversários (entre dois deles, ou no canto vazio).
+func _alvo_saque_na_brecha() -> Vector3:
+	var melhor := TaticaBot.alvo_saque(cfg, contexto.quadra, rng)
+	if rng_criativo.randf() >= cfg.chance_saque_na_brecha:
+		return melhor
+	var nota_melhor := -INF
+	for _k in maxi(cfg.amostras_alvo_saque, 1):
+		var t := TaticaBot.alvo_saque(cfg, contexto.quadra, rng)
+		var n := _nota_saque(t) + rng_criativo.randf() * 0.5
+		if n > nota_melhor:
+			nota_melhor = n
+			melhor = t
+	return melhor
+
+
+## Distância (m) do alvo do saque ao recebedor adversário mais próximo.
+func _nota_saque(t: Vector3) -> float:
+	var d_min := 99.0
+	for b in contexto.atletas:
+		if b.lado == atleta.lado:
+			continue
+		var bl := _local(b.posicao_fisica())
+		d_min = minf(d_min, Vector2(bl.x - t.x, bl.z - t.z).length())
+	return d_min
 
 
 func _decidir_saque() -> void:
@@ -1346,7 +1501,7 @@ func _executar_posicionar(dt: float) -> void:
 ## Desempate: passou o tempo de todo mundo reagir e ninguém chamou a bola (cada um achou
 ## que era do outro). Se eu chego a tempo, eu vou (menos na bola do humano sem ajuda).
 func _ninguem_chamou_e_eu_alcanco(escolhido: Atleta) -> bool:
-	if escolhido != null and e_humano(escolhido) and not cfg.ajudar_humano:
+	if escolhido != null and e_humano(escolhido) and not _humano_fora_da_jogada(escolhido):
 		return false
 	var prazo := cfg.tempo_reacao + 2.0 * cfg.variacao_reacao + cfg.tempo_reavaliar_chamada
 	if _relogio - _t_ultimo_contato < prazo:

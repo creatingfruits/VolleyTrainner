@@ -105,6 +105,7 @@ func _defesa(disfarce: float) -> Dictionary:
 	atac.chance_decisao_tardia = 0.0
 	atac.peso_altura_alta = 0.0
 	atac.fuga_bloqueio = 0.0
+	atac.amostras_alvo_ataque = 1  # sem escolher brecha: aqui só se mede a leitura do corpo
 	var defe := _cfg("intermediario").duplicate() as ConfigBot
 	defe.distancia_max_bloqueio = 0.0  # sem bloqueio: mede só a leitura da defesa
 	var r := {"ataques": 0, "bem_postos": 0}
@@ -187,7 +188,7 @@ func test_configs_novas_nos_tres_niveis() -> void:
 	for nivel in ["iniciante", "intermediario", "avancado"]:
 		var c := _cfg(nivel)
 		verificar(not c.libero_ataca, "%s: líbero não ataca (regra)" % nivel)
-		verificar(not c.ajudar_humano, "%s: não ajuda o humano por padrão" % nivel)
+		verificar(c.ajudar_humano, "%s: ajuda o humano (assume bola que ele não vai pegar)" % nivel)
 		verificar(c.prazo_ajuda_humano > 0.0, "%s: prazo de ajuda positivo" % nivel)
 	verificar(_cfg("iniciante").peso_leitura_sinal < _cfg("avancado").peso_leitura_sinal,
 		"avançado lê mais o corpo do atacante")

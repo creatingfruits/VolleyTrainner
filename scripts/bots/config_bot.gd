@@ -47,8 +47,12 @@ enum PreferenciaBloqueio { SIMPLES, DUPLO, MISTO }
 
 ## Ajudar o jogador humano: se ele não chamar "MINHA!" até 'prazo_ajuda_humano' s depois do
 ## último contato, os bots também vão nas bolas da zona dele.
-@export var ajudar_humano := false
-@export var prazo_ajuda_humano := 0.45
+@export var ajudar_humano := true
+@export var prazo_ajuda_humano := 0.2
+## O humano "está indo" na bola se anda nessa velocidade (m/s) ou mais na direção dela (ou se chamou "MINHA!").
+@export var vel_humano_indo := 1.2
+## Humano que chamou/está indo mas não chega a tempo (folga em s): os bots assumem a bola.
+@export var folga_humano_alcance := 0.15
 ## Líbero pode atacar? false = regra do líbero (não ataca acima da rede nem da zona de frente;
 ## ainda joga bola de graça por baixo).
 @export var libero_ataca := false
@@ -69,6 +73,8 @@ enum PreferenciaBloqueio { SIMPLES, DUPLO, MISTO }
 ## Pesos da distribuição (passe A usa todos; B só as pontas; C a ponta mais segura).
 @export var peso_levantar_ponta_esquerda := 1.0
 @export var peso_levantar_ponta_direita := 0.8
+## O humano só é opção de levantamento se estiver a menos disso (m) do ponto de ataque dele.
+@export var distancia_max_humano_pronto := 3.8
 ## Bola de fundo (pipe): quem ataca saindo de trás da linha de 3 m (o líbero se libero_ataca;
 ## senão uma ponta). Só com passe A. 0 desliga.
 @export var peso_bola_fundo := 0.0
@@ -174,7 +180,31 @@ enum PreferenciaBloqueio { SIMPLES, DUPLO, MISTO }
 ## O olhar entrega o alvo real nos últimos X s antes da batida (sinal honesto final).
 @export var tempo_olhar_alvo := 0.12
 
+@export_group("Leitura da defesa adversária")
+## Quantos alvos candidatos o atacante sorteia (por tipo de ataque) antes de escolher a brecha.
+@export var amostras_alvo_ataque := 7
+## Quanto o risco de cair no bloqueio pesa na nota do alvo (m equivalentes).
+@export var peso_bloqueio_alvo := 2.5
+## Distância (m) além da qual um defensor já não conta como cobrindo o alvo.
+@export var distancia_cobertura_defensor := 4.0
+## Aleatoriedade (m) somada à nota do alvo, para o ataque não ficar previsível.
+@export var ruido_alvo_ataque := 0.7
+## Espaço livre (nota do alvo, m) a partir do qual o atacante bate forte; abaixo, usa jogada de controle.
+@export var espaco_livre_bater_forte := 1.6
+## Peso extra de "explorar o bloqueio" quando o bloqueio fecha a linha do atacante.
+@export var bonus_explorar_bloqueio_coberto := 0.6
+## Atacante bate também levantamentos ruins: bola até X m além da linha de 3 m e até X m do ponto de ataque.
+@export var folga_levantamento_ruim := 1.5
+@export var distancia_max_atacante_levantamento := 4.5
+## Saque mirando brechas: quantos alvos candidatos e quanto o melhor (mais longe dos recebedores) vale.
+@export var amostras_alvo_saque := 6
+@export_range(0.0, 1.0, 0.01) var chance_saque_na_brecha := 0.7
+
 @export_group("Defesa e cobertura")
+## Profundidade (m da rede) do defensor que cobre a largada atrás do bloqueio. 0 = ninguém cobre.
+@export var z_cobertura_largada := 3.3
+## Quanto esse defensor se desloca para o meio, na direção do bloqueio (0–1).
+@export_range(0.0, 1.0, 0.01) var fracao_cobertura_largada := 0.6
 ## Quanto o defensor se desloca para a linha do ataque que leu no corpo do atacante (0–1).
 @export_range(0.0, 1.0, 0.01) var peso_leitura_sinal := 0.7
 ## Profundidade (m da rede) onde o defensor procura a bola na linha lida (queda típica).

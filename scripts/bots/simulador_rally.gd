@@ -14,6 +14,10 @@ class Toque:
 	var qualidade := 0.0
 	var posicao := Vector3.ZERO
 	var toque_do_lado := 0
+	## Velocidade (m/s) da bola logo depois do contato.
+	var velocidade := 0.0
+	## Força pedida na batida (0,5–1; 1 = forte).
+	var forca := 1.0
 
 var quadra: ConfigQuadra
 var contexto := ContextoJogo.new()
@@ -41,7 +45,10 @@ var _lancou_saque := false
 
 
 ## 'humano' = índice do atleta que fica sem cérebro, como o jogador humano parado (-1 = nenhum).
-func _init(cfg_lado1: ConfigBot, cfg_lado2: ConfigBot, form: Formacao4x4, semente := 1, humano := -1) -> void:
+## 'cfg_humano' (opcional): em vez de ficar parado, o "humano" é controlado por um cérebro lento e
+## impreciso (proxy de um jogador de verdade); os bots o enxergam como humano (ver CerebroBot.e_humano).
+func _init(cfg_lado1: ConfigBot, cfg_lado2: ConfigBot, form: Formacao4x4, semente := 1, humano := -1,
+		cfg_humano: ConfigBot = null) -> void:
 	quadra = load("res://data/quadra_oficial.tres")
 	var cb: ConfigBola = load("res://data/bola_oficial.tres")
 	var cc: ConfigContato = load("res://data/contato_padrao.tres")
@@ -71,7 +78,12 @@ func _init(cfg_lado1: ConfigBot, cfg_lado2: ConfigBot, form: Formacao4x4, sement
 		contexto.atletas.append(a)
 	for i in 8:
 		var cfg := cfg_lado1 if i < 4 else cfg_lado2
-		cerebros.append(null if i == humano else CerebroBot.new(atletas[i], contexto, cfg, form, semente * 31 + i))
+		if i == humano and cfg_humano != null:
+			(atletas[i] as AtletaJogador).controlado_por_bot = true
+			atletas[i].set_meta(CerebroBot.META_HUMANO_SIMULADO, true)
+			cerebros.append(CerebroBot.new(atletas[i], contexto, cfg_humano, form, semente * 31 + i))
+		else:
+			cerebros.append(null if i == humano else CerebroBot.new(atletas[i], contexto, cfg, form, semente * 31 + i))
 	_vy_anterior.resize(8)
 	_estado_anterior.resize(8)
 	_carga_anterior.resize(8)
@@ -230,6 +242,8 @@ func _registrar_toque(a: Atleta) -> void:
 	t.qualidade = res.qualidade
 	t.posicao = fisica.posicao
 	t.toque_do_lado = contexto.toques_lado
+	t.velocidade = fisica.velocidade.length()
+	t.forca = res.forca
 	toques.append(t)
 	for c in cerebros:
 		if c != null:

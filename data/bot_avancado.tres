@@ -49,3 +49,11 @@ peso_forca_media = 0.5
 peso_forca_forte = 1.0
 chance_efeito_lado = 0.35
 chance_efeito_baixo = 0.25
+; Leitura da defesa e cobertura: avançado escolhe bem as brechas.
+amostras_alvo_ataque = 9
+ruido_alvo_ataque = 0.5
+bonus_explorar_bloqueio_coberto = 0.9
+folga_levantamento_ruim = 1.8
+distancia_max_atacante_levantamento = 5.0
+amostras_alvo_saque = 8
+chance_saque_na_brecha = 0.85

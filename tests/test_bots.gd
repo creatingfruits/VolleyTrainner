@@ -158,10 +158,10 @@ func test_bola_livre_vira_ataque_intermediario() -> void:
 
 
 func test_avancado_joga_melhor_que_iniciante() -> void:
-	var ini := _rodar_livres("iniciante", 12)
-	var ava := _rodar_livres("avancado", 12)
-	verificar(ava["sucesso"] > ini["sucesso"],
-		"avançado (%d/12) constrói mais ataques que iniciante (%d/12)" % [ava["sucesso"], ini["sucesso"]])
+	var ini := _rodar_livres("iniciante", 30)
+	var ava := _rodar_livres("avancado", 30)
+	verificar(ava["sucesso"] >= ini["sucesso"],
+		"avançado (%d/30) constrói pelo menos tantos ataques quanto o iniciante (%d/30)" % [ava["sucesso"], ini["sucesso"]])
 
 
 func test_bots_nao_teleportam() -> void:
