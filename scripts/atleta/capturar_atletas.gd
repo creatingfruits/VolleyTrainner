@@ -119,6 +119,47 @@ func _capturar() -> void:
 	_camera(Vector3(0, 1.7, 6.0), Vector3(0, 1.2, -2.0))
 	await _foto("5_distancia_8m", grafico)
 
+	# 5b) Reações: as variantes de comemoração (fila da frente) e de lamento.
+	var reac := [[CorpoAtleta.Reacao.COMEMORAR, CorpoAtleta.Comemoracao.PULINHOS],
+		[CorpoAtleta.Reacao.COMEMORAR, CorpoAtleta.Comemoracao.SOCO_NO_AR],
+		[CorpoAtleta.Reacao.COMEMORAR, CorpoAtleta.Comemoracao.BRACOS_ABERTOS],
+		[CorpoAtleta.Reacao.LAMENTAR, CorpoAtleta.Lamento.MAOS_NA_CABECA],
+		[CorpoAtleta.Reacao.LAMENTAR, CorpoAtleta.Lamento.MAOS_NOS_JOELHOS]]
+	for i in 5:
+		var c := _corpo(nomes[i])
+		c.position = Vector3(-2.8 + i * 1.4, 0, 2.0)
+		c.rotation = Vector3(0, PI * 0.9, 0)
+		c.previa_estado = E.PRONTO
+		c.previa_olhar = Vector3(0, 1.6, 7.0)
+		c.reagir(reac[i][0], 999.0)
+		c._variante = reac[i][1]
+	_camera(Vector3(0.3, 1.3, 6.2), Vector3(0, 1.0, 2.0))
+	await _foto("5b_reacoes", grafico)
+	for c in _corpos():
+		c.limpar_reacao()
+
+	# 5c) Movimento: passinho lateral, preparação de bloqueio perto da rede, manchete de lado, toque.
+	var mov := [[E.DESLOCAMENTO, Vector3(2.5, 0, 0), Vector3(-2.6, 0, 2.0)],
+		[E.DESLOCAMENTO, Vector3(-2.5, 0, 0), Vector3(-1.3, 0, 2.0)],
+		[E.CARREGANDO_SALTO, Vector3.ZERO, Vector3(0.0, 0, 0.6)],
+		[E.MANCHETE, Vector3.ZERO, Vector3(1.3, 0, 2.0)],
+		[E.TOQUE, Vector3.ZERO, Vector3(2.6, 0, 2.0)]]
+	for i in 5:
+		var c := _corpo(nomes[i])
+		c.position = mov[i][2]
+		c.rotation = Vector3(0, PI, 0)
+		c.previa_estado = mov[i][0]
+		c.previa_progresso = 0.6
+		c.previa_velocidade = mov[i][1]
+		c.previa_olhar = Vector3(0, 1.6, 7.0)
+		c.previa_usar_alvo = i == 3
+		c.previa_alvo_maos = c.position + Vector3(0.5, 0.75, 0.45)
+	_camera(Vector3(0, 1.4, 6.6), Vector3(0, 0.9, 1.6))
+	await _foto("5c_movimento", grafico)
+	for c in _corpos():
+		c.previa_usar_alvo = false
+		c.previa_velocidade = Vector3.ZERO
+
 	# 6) 1ª pessoa: mãos do jogador.
 	var ap: AparenciaAtleta = _corpo("Cinza1").aparencia
 	var maos := MaosPrimeiraPessoa.new()

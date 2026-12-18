@@ -78,6 +78,41 @@ const RIGIDEZ_PES := 26.0
 const RIGIDEZ_CABECA := 8.0
 const LIMITE_YAW_CABECA := 1.25
 const LIMITE_PITCH_CABECA := Vector2(-0.7, 0.95)
+## Molas de 2ª ordem (mãos e tronco): frequência = rigidez × FATOR_MOLA. Amortecimento < 1 deixa a
+## parte passar um pouquinho do alvo e voltar (follow-through), o que tira o ar "robótico".
+const FATOR_MOLA := 1.15
+const AMORT_MAOS := 0.66
+const AMORT_TRONCO := 0.8
+## Subpasso fixo da integração das molas (s): estável mesmo com quadros lentos.
+const PASSO_MOLA := 1.0 / 120.0
+## Squash & stretch (só visual: escala o esqueleto a partir dos pés, conservando o volume).
+## Estica na subida/queda do salto, amassa na carga e no pouso; a mola frouxa faz o "boing".
+const ESTICA_SALTO := 0.07
+const VEL_ESTICA := 4.0
+const AMASSA_CARGA := 0.06
+const AMASSA_POUSO := 0.14
+const RIGIDEZ_ESCALA := 20.0
+const AMORT_ESCALA := 0.4
+## Saltos de altura maiores que isto (m) num quadro são teleporte, não movimento.
+const SALTO_TELEPORTE := 0.5
+## Braçada do salto de ataque (s): as mãos vêm de trás, passam por baixo/frente e sobem armadas.
+const TEMPO_BRACADA := 0.26
+## Bloqueio: carga do salto a até esta distância (m) da rede, sem vir de corrida, prepara as mãos
+## na altura dos ombros (leitura clara de "vai bloquear").
+const DIST_REDE_BLOQUEIO := 1.4
+## Pouso: as mãos abrem para equilibrar (fração da altura).
+const POUSO_ABRE_MAOS := 0.09
+## Deslocamento lateral ("passinho"): defasagem entre os pés (rad; PI = passo alternado normal).
+const DEFASAGEM_PASSINHO := PI * 0.42
+## Leitura de jogo no "pronto": com a bola do outro lado, quem está perto da rede (até
+## DIST_REDE_BLOQUEIO) ergue as mãos para bloquear e quem está no fundo abaixa na defesa,
+## quicando na ponta dos pés (frequência em Hz e altura em fração da altura).
+const QUIQUE_DEFESA_HZ := 2.4
+const QUIQUE_DEFESA_ALT := 0.008
+const RIGIDEZ_LEITURA := 3.0
+## Variantes de comemoração e lamento (sorteadas a cada reação para os bonecos não ficarem iguais).
+enum Comemoracao { PULINHOS, SOCO_NO_AR, PALMAS, BRACOS_ABERTOS }
+enum Lamento { CABECA_BAIXA, MAOS_NA_CABECA, MAOS_NOS_JOELHOS }
 
 @export_group("Prévia (cena de teste)")
 @export var atleta: ConfigAtleta
@@ -152,6 +187,26 @@ var _piscando := 0.0
 var _no_ar_antes := false
 var _impacto := 0.0
 var _rng := RandomNumberGenerator.new()
+# Velocidades das molas.
+var _v_maos := [Vector3.ZERO, Vector3.ZERO]
+var _v_pelve := Vector3.ZERO
+var _v_incl := 0.0
+var _v_torcao := 0.0
+var _v_rolagem := 0.0
+# Squash & stretch.
+var _escala_y := 1.0
+var _v_escala := 0.0
+var _y_ant := 0.0
+var _vy := 0.0
+# Tempo no estado de pose atual (para movimentos com começo/meio/fim, como a braçada).
+var _estado_ant: Pose.Estado = Pose.Estado.PRONTO
+var _estado_antes_carga: Pose.Estado = Pose.Estado.PRONTO
+var _t_est := 0.0
+## Mãos com alvo no espaço do corpo (não do tronco): mãos nos joelhos etc.
+var _maos_no_corpo := false
+var _variante := 0
+## 0 = neutro, 1 = bola do outro lado (postura de bloqueio/defesa), suavizado.
+var _leitura := 0.0
 
 
 func _ready() -> void:
@@ -290,6 +345,10 @@ func reagir(r: Reacao, duracao := -1.0) -> void:
 		_t_reacao = 0.0
 		return
 	var corporal := r == Reacao.COMEMORAR or r == Reacao.LAMENTAR
+	if r == Reacao.COMEMORAR:
+		_variante = _rng.randi_range(0, Comemoracao.size() - 1)
+	elif r == Reacao.LAMENTAR:
+		_variante = _rng.randi_range(0, Lamento.size() - 1)
 	_t_reacao = duracao if duracao >= 0.0 else (DURACAO_REACAO if corporal else DURACAO_REACAO_ROSTO)
 
 
@@ -454,13 +513,24 @@ func aplicar_pose(pose: Pose, dt: float) -> void:
 		if _t_reacao == 0.0:
 			_reacao = Reacao.NENHUMA
 	_atualizar_impacto(dt)
+	_atualizar_tempo_estado(pose, dt)
 	_calcular_alvos(pose, dt)
 	var a := 1.0 if _primeiro else 1.0 - exp(-_rigidez * dt)
 	var ap := 1.0 if _primeiro else 1.0 - exp(-RIGIDEZ_PES * dt)
-	_incl = lerpf(_incl, _a_incl, a)
-	_torcao = lerpf(_torcao, _a_torcao, a)
-	_rolagem = lerpf(_rolagem, _a_rolagem, a)
-	_pelve = _pelve.lerp(_a_pelve, a)
+	# Tronco e pelve em molas (passam de leve do ponto e assentam).
+	var w := _rigidez * FATOR_MOLA
+	var m: Array = _mola(_incl, _v_incl, _a_incl, w, AMORT_TRONCO, dt)
+	_incl = m[0]
+	_v_incl = m[1]
+	m = _mola(_torcao, _v_torcao, _a_torcao, w, AMORT_TRONCO, dt)
+	_torcao = m[0]
+	_v_torcao = m[1]
+	m = _mola(_rolagem, _v_rolagem, _a_rolagem, w, AMORT_TRONCO, dt)
+	_rolagem = m[0]
+	_v_rolagem = m[1]
+	m = _mola(_pelve, _v_pelve, _a_pelve, w, AMORT_TRONCO, dt)
+	_pelve = m[0]
+	_v_pelve = m[1]
 	_pelve_yaw = lerpf(_pelve_yaw, _a_pelve_yaw, a)
 	_corpo_ang = lerpf(_corpo_ang, _a_corpo_ang, a)
 	_corpo_desl = _corpo_desl.lerp(_a_corpo_desl, a)
@@ -510,7 +580,62 @@ func aplicar_pose(pose: Pose, dt: float) -> void:
 	# Mãos
 	_atualizar_maos(pose, t_final, dt)
 	_atualizar_rosto(pose, olhar, dt)
+	_atualizar_escala(pose, dt)
 	_primeiro = false
+
+
+## Mola amortecida (semi-implícita, em subpassos fixos). Serve para float e Vector3.
+## Devolve [posição, velocidade]. No primeiro quadro vai direto ao alvo.
+func _mola(x: Variant, v: Variant, alvo: Variant, w: float, amort: float, dt: float) -> Array:
+	if _primeiro:
+		return [alvo, v * 0.0]
+	var n := ceili(dt / PASSO_MOLA)
+	if n <= 0:
+		return [x, v]
+	var h := dt / n
+	for i in n:
+		v += ((alvo - x) * (w * w) - v * (2.0 * amort * w)) * h
+		x += v * h
+	return [x, v]
+
+
+## Conta o tempo no estado de pose e mede a velocidade vertical (para o squash & stretch).
+func _atualizar_tempo_estado(pose: Pose, dt: float) -> void:
+	var est := _estado_efetivo(pose)
+	if est != _estado_ant:
+		if est == Pose.Estado.CARREGANDO_SALTO:
+			_estado_antes_carga = _estado_ant
+		_estado_ant = est
+		_t_est = 0.0
+	else:
+		_t_est += dt
+	var y := _pos_mundo().y
+	if dt > 0.0:
+		var vy := (y - _y_ant) / dt
+		if absf(y - _y_ant) > SALTO_TELEPORTE or _primeiro:
+			vy = 0.0
+		_vy = lerpf(_vy, vy, 1.0 - exp(-RIGIDEZ_RAPIDA * dt))
+	_y_ant = y
+
+
+## Squash & stretch: escala o esqueleto inteiro a partir dos pés (y = 0), conservando o volume.
+## Não mexe na lógica: alcance e contato vêm de ConfigAtleta, isto é só o desenho.
+func _atualizar_escala(pose: Pose, dt: float) -> void:
+	var est := _estado_efetivo(pose)
+	var alvo := 1.0
+	var acao_no_ar := est == Pose.Estado.BATIDA or est == Pose.Estado.SAQUE_BATIDA or est == Pose.Estado.TOQUE
+	if _esta_no_ar():
+		if not acao_no_ar:
+			alvo += ESTICA_SALTO * clampf(absf(_vy) / VEL_ESTICA, 0.0, 1.0)
+	else:
+		if est == Pose.Estado.CARREGANDO_SALTO:
+			alvo -= AMASSA_CARGA * clampf(pose.progresso, 0.0, 1.0)
+		alvo -= AMASSA_POUSO * _impacto * _impacto
+	var m: Array = _mola(_escala_y, _v_escala, alvo, RIGIDEZ_ESCALA, AMORT_ESCALA, dt)
+	_escala_y = clampf(m[0], 1.0 - AMASSA_POUSO * 1.5, 1.0 + ESTICA_SALTO * 1.5)
+	_v_escala = m[1]
+	var lado := 1.0 / sqrt(_escala_y)
+	esqueleto.transform = Transform3D(Basis.from_scale(Vector3(lado, _escala_y, lado)), Vector3.ZERO)
 
 
 func _definir(osso: int, t: Transform3D) -> void:
@@ -571,7 +696,12 @@ func _estado_efetivo(pose: Pose) -> Pose.Estado:
 
 
 func _esta_no_ar() -> bool:
-	return is_inside_tree() and global_position.y > ALTURA_NO_AR
+	return _pos_mundo().y > ALTURA_NO_AR
+
+
+## Posição no mundo (fora da árvore, a posição local: prévias e testes).
+func _pos_mundo() -> Vector3:
+	return global_position if is_inside_tree() else position
 
 
 ## Detecta a aterrissagem e dispara o "amortecimento" (joelhos e tronco absorvem o impacto).
@@ -689,6 +819,8 @@ func _calcular_alvos(pose: Pose, dt: float) -> void:
 		_a_maos_tronco[i] = Vector3(si * h * 0.17, h * 0.5, -h * 0.03)
 	var olhar_yaw := clampf(_olhar_yaw_no(pose), -1.0, 1.0)
 	_a_cab_vies = 0.0
+	_maos_no_corpo = false
+	_atualizar_leitura(pose, dt)
 	# Amortecimento da aterrissagem (vale para qualquer pose no chão).
 	if not no_ar and _impacto > 0.0:
 		_a_pelve.y -= h * IMPACTO_PELVE * _impacto
@@ -696,19 +828,35 @@ func _calcular_alvos(pose: Pose, dt: float) -> void:
 
 	match est:
 		Pose.Estado.PRONTO:
-			_base_pronto(h, 0.05, 0.26)
+			var junto_rede := absf(_pos_mundo().z) < DIST_REDE_BLOQUEIO
+			var l := _leitura
+			if junto_rede:
+				_base_pronto(h, 0.05 + 0.02 * l, 0.26 - 0.16 * l)
+			else:
+				_base_pronto(h, 0.05 + 0.07 * l, 0.26 + 0.14 * l)
+				for i in 2:
+					_a_pes[i].x *= 1.0 + 0.25 * l  # base mais aberta na defesa
 			# Idle vivo: respira com o tronco, passa o peso de um pé para o outro, ombros mexem.
-			_a_incl += sin(_tempo * 2.2) * 0.02
-			_a_rolagem = sin(_tempo * 0.9) * 0.035
-			_a_pelve.x += sin(_tempo * 0.9) * h * 0.008
+			_a_incl += sin(_tempo * 2.2) * 0.02 * (1.0 - l)
+			_a_rolagem = sin(_tempo * 0.9) * 0.035 * (1.0 - l)
+			_a_pelve.x += sin(_tempo * 0.9) * h * 0.008 * (1.0 - l)
+			_a_pelve.y += absf(sin(_tempo * PI * QUIQUE_DEFESA_HZ)) * h * QUIQUE_DEFESA_ALT * l
 			_a_torcao = olhar_yaw * 0.3 + sin(_tempo * 0.6) * 0.04
 			for i in 2:
 				var si := -1.0 if i == 0 else 1.0
-				_a_maos_tronco[i] = Vector3(si * h * 0.13, h * 0.62 + respira, -h * 0.22)
+				var neutra := Vector3(si * h * 0.13, h * 0.62 + respira, -h * 0.22)
+				var lida := Vector3(si * h * 0.16, h * 0.5, -h * 0.26)  # defesa: mãos baixas e abertas
+				if junto_rede:
+					lida = Vector3(si * h * 0.13, h * 0.8, -h * 0.13)  # bloqueio: mãos nos ombros
+				_a_maos_tronco[i] = neutra.lerp(lida, l)
 		Pose.Estado.CORRENDO:
 			_ciclo_passos(h, dir, rapidez, dt, false)
 			_a_incl = 0.12 + 0.035 * clampf(-vh.z, -2.0, 6.0)
 			_a_rolagem = clampf(vh.x * 0.03, -0.12, 0.12)
+			# Ombros giram junto com os braços (contra as pernas) e a cabeça compensa.
+			var mistura_c := smoothstep(0.15, 0.8, rapidez)
+			_a_torcao = 0.13 * cos(_fase) * mistura_c
+			_a_pelve_yaw = -0.08 * cos(_fase) * mistura_c
 		Pose.Estado.DESLOCAMENTO:
 			_base_pronto(h, 0.06, 0.28)
 			_ciclo_passos(h, dir, rapidez, dt, true)
@@ -726,12 +874,20 @@ func _calcular_alvos(pose: Pose, dt: float) -> void:
 				var atras := Vector3(si * h * 0.16, h * 0.6, h * 0.34)
 				_a_maos_tronco[i] = (_a_maos_tronco[i] as Vector3).lerp(atras, smoothstep(0.0, 0.8, p))
 		Pose.Estado.CARREGANDO_SALTO:
-			_base_pronto(h, 0.05 + 0.13 * p, 0.25 + 0.35 * p)
-			_a_pes[0].z -= h * 0.04 * s
-			_a_pes[1].z += h * 0.04 * s
-			for i in 2:
-				var si := -1.0 if i == 0 else 1.0
-				_a_maos_tronco[i] = Vector3(si * h * 0.15, h * (0.62 - 0.1 * p), h * (0.1 + 0.26 * p))
+			if _carga_de_bloqueio():
+				# Bloqueio: agacha reto, de frente para a rede, mãos já na altura dos ombros.
+				_base_pronto(h, 0.05 + 0.1 * p, 0.08 + 0.1 * p)
+				for i in 2:
+					var si := -1.0 if i == 0 else 1.0
+					_a_pes[i].x = si * h * 0.11
+					_a_maos_tronco[i] = Vector3(si * h * 0.14, h * (0.8 - 0.04 * p), -h * 0.14)
+			else:
+				_base_pronto(h, 0.05 + 0.13 * p, 0.25 + 0.35 * p)
+				_a_pes[0].z -= h * 0.04 * s
+				_a_pes[1].z += h * 0.04 * s
+				for i in 2:
+					var si := -1.0 if i == 0 else 1.0
+					_a_maos_tronco[i] = Vector3(si * h * 0.15, h * (0.62 - 0.1 * p), h * (0.1 + 0.26 * p))
 		Pose.Estado.SALTO_ATAQUE:
 			_rigidez_maos = RIGIDEZ_RAPIDA * 0.7
 			_no_ar(h, 0.12)
@@ -739,8 +895,24 @@ func _calcular_alvos(pose: Pose, dt: float) -> void:
 			_a_torcao = -0.65 * s
 			_a_pelve.z -= h * 0.04  # quadril projetado à frente = peito arqueado
 			_a_rolagem = 0.12 * s
-			_a_maos_tronco[_dom(s)] = Vector3(s * h * 0.18, h * 1.0, h * 0.12)
-			_a_maos_tronco[_ndom(s)] = Vector3(-s * h * 0.12, h * 1.22, -h * 0.22)
+			var armado_d := Vector3(s * h * 0.18, h * 1.0, h * 0.12)
+			var armado_n := Vector3(-s * h * 0.12, h * 1.22, -h * 0.22)
+			if _t_est < TEMPO_BRACADA:
+				# Braçada: as duas mãos saem de trás, passam baixas pela frente e sobem armadas.
+				_rigidez_maos = RIGIDEZ_RAPIDA * 1.3
+				var u := _t_est / TEMPO_BRACADA
+				var t_incl := smoothstep(0.0, 1.0, u)
+				_a_incl = lerpf(0.4, -0.32, t_incl)
+				_a_torcao *= t_incl
+				for i in 2:
+					var si := -1.0 if i == 0 else 1.0
+					var tras := Vector3(si * h * 0.16, h * 0.56, h * 0.3)
+					var frente := Vector3(si * h * 0.13, h * 0.78, -h * 0.34)
+					var fim := armado_d if i == _dom(s) else armado_n
+					_a_maos_tronco[i] = _arco(tras, frente, fim, u)
+			else:
+				_a_maos_tronco[_dom(s)] = armado_d
+				_a_maos_tronco[_ndom(s)] = armado_n
 		Pose.Estado.BATIDA, Pose.Estado.SAQUE_BATIDA:
 			_rigidez = RIGIDEZ_RAPIDA
 			_rigidez_maos = RIGIDEZ_RAPIDA * 1.5
@@ -767,12 +939,19 @@ func _calcular_alvos(pose: Pose, dt: float) -> void:
 				Vector3(-s * h * 0.08, h * 0.66, -h * 0.12), smoothstep(0.0, 0.5, p))
 		Pose.Estado.SALTO_BLOQUEIO:
 			_no_ar(h, 0.06)
-			_a_incl = 0.05
+			_rigidez_maos = RIGIDEZ_RAPIDA
+			_a_incl = 0.05 + 0.06 * smoothstep(0.1, 0.5, p)  # "fecha" sobre a rede
 			_a_cab_vies = -0.2
+			# Pernas juntas e retas (bloqueio "em pé" no ar, sem chutar a rede).
+			for i in 2:
+				_a_pes[i].z = h * 0.02
+			var sobe := smoothstep(0.0, 0.12, _t_est)
 			for i in 2:
 				var si := -1.0 if i == 0 else 1.0
-				# Braços retos e punho jogado para a frente, por cima da rede.
-				_a_maos_tronco[i] = Vector3(si * h * 0.08, h * 1.46, -h * (0.06 + 0.12 * smoothstep(0.0, 0.5, p)))
+				# Mãos sobem dos ombros, bem abertas, e o punho invade por cima da rede.
+				var ombros := Vector3(si * h * 0.14, h * 0.85, -h * 0.12)
+				var topo := Vector3(si * h * 0.1, h * 1.46, -h * (0.06 + 0.14 * smoothstep(0.0, 0.5, p)))
+				_a_maos_tronco[i] = ombros.lerp(topo, sobe)
 		Pose.Estado.MANCHETE:
 			# Antecipação: agacha e arma; no contato as pernas empurram (sobe); depois absorve.
 			var empurra := smoothstep(0.1, 0.5, p)
@@ -782,6 +961,13 @@ func _calcular_alvos(pose: Pose, dt: float) -> void:
 				var si := -1.0 if i == 0 else 1.0
 				_a_pes[i].x = si * h * 0.15
 				_a_maos_tronco[i] = Vector3(si * h * 0.034, h * (0.56 + 0.07 * empurra), -h * (0.36 + 0.05 * empurra))
+			# Bola de lado: abaixa o ombro daquele lado (plataforma inclinada para o alvo),
+			# leva o quadril e abre o pé na direção da bola.
+			if pose.usar_alvo_maos and is_inside_tree():
+				var lat := clampf(to_local(pose.alvo_maos).x / (h * 0.6), -1.0, 1.0)
+				_a_rolagem = -0.32 * lat
+				_a_pelve.x += h * 0.06 * lat
+				_a_pes[1 if lat > 0.0 else 0].x += h * 0.07 * lat
 		Pose.Estado.TOQUE:
 			var alto := smoothstep(0.1, 0.5, p)
 			if no_ar:
@@ -797,7 +983,8 @@ func _calcular_alvos(pose: Pose, dt: float) -> void:
 			_a_cab_vies = -0.25 - 0.2 * atras
 			for i in 2:
 				var si := -1.0 if i == 0 else 1.0
-				_a_maos_tronco[i] = Vector3(si * h * 0.05, h * (0.95 + 0.1 * alto), -h * (0.2 - 0.16 * atras))
+				# Mãos em concha na frente da testa (o "triângulo"), não do lado da cabeça.
+				_a_maos_tronco[i] = Vector3(si * h * 0.06, h * (0.97 + 0.1 * alto), -h * (0.25 - 0.21 * atras))
 		Pose.Estado.SAQUE_LANCAMENTO:
 			_base_saque(h, s)
 			_a_torcao = -0.4 * s
@@ -841,22 +1028,91 @@ func _calcular_alvos(pose: Pose, dt: float) -> void:
 				_a_pe_ang[i] = -1.1 * (1.0 - lev)
 				_a_maos_tronco[i] = Vector3(si * h * 0.15, h * 0.72, -h * 0.25)
 		Pose.Estado.COMEMORAR:
+			_comemorar_variante(h, s)
+		Pose.Estado.LAMENTAR:
+			_lamentar_variante(h)
+
+
+	# Pouso: as mãos abrem e descem um pouco para equilibrar (só em poses "livres").
+	if not no_ar and _impacto > 0.0 and not _maos_no_corpo and (est == Pose.Estado.PRONTO \
+			or est == Pose.Estado.DESLOCAMENTO or est == Pose.Estado.CORRENDO):
+		for i in 2:
+			var si := -1.0 if i == 0 else 1.0
+			_a_maos_tronco[i] += Vector3(si * h * POUSO_ABRE_MAOS, -h * 0.05, 0.0) * _impacto
+
+
+## Comemoração (variante sorteada em reagir()). Em todas a mão dominante termina bem alta.
+func _comemorar_variante(h: float, s: float) -> void:
+	var fase := _tempo * 7.0
+	var pulo := absf(sin(fase))
+	_rigidez = RIGIDEZ_RAPIDA
+	_rigidez_maos = RIGIDEZ_RAPIDA
+	_a_incl = -0.14
+	_a_cab_vies = -0.2
+	match _variante:
+		Comemoracao.SOCO_NO_AR:
+			# Soco para cima com a mão dominante, a outra fechada no peito; joelho sobe no ritmo.
+			var soco := 0.5 + 0.5 * sin(_tempo * 9.0)
+			_a_torcao = -0.25 * s
+			_a_rolagem = 0.1 * s
+			_a_pelve.y += h * 0.015 * soco
+			_a_pes[_dom(s)].y += h * 0.09 * soco
+			_a_pes[_dom(s)].z -= h * 0.05 * soco
+			_a_maos_tronco[_dom(s)] = Vector3(s * h * 0.12, h * (1.18 + 0.12 * soco), -h * 0.06)
+			_a_maos_tronco[_ndom(s)] = Vector3(-s * h * 0.03, h * 0.7, -h * 0.2)
+		Comemoracao.PALMAS:
+			# Palmas acima da cabeça, quicando no lugar.
+			var palma := absf(sin(_tempo * 8.0))
+			_a_pelve.y += h * 0.012 * palma
+			_a_incl = -0.08
+			for i in 2:
+				var si := -1.0 if i == 0 else 1.0
+				_a_maos_tronco[i] = Vector3(si * h * (0.035 + 0.09 * palma), h * 1.14, -h * 0.12)
+		Comemoracao.BRACOS_ABERTOS:
+			# "Aviãozinho": braços abertos em V, peito para cima, tronco balança de um lado ao outro.
+			var balanca := sin(_tempo * 3.2)
+			_a_incl = -0.22
+			_a_cab_vies = -0.35
+			_a_rolagem = 0.2 * balanca
+			_a_torcao = 0.3 * balanca
+			for i in 2:
+				var si := -1.0 if i == 0 else 1.0
+				_a_maos_tronco[i] = Vector3(si * h * 0.36, h * 1.08, -h * 0.04)
+		_:
 			# Pulinhos com braços para cima alternando, peito aberto.
-			var fase := _tempo * 7.0
-			var pulo := absf(sin(fase))
-			_rigidez = RIGIDEZ_RAPIDA
-			_rigidez_maos = RIGIDEZ_RAPIDA
 			_a_pelve.y += h * 0.03 * pulo
-			_a_incl = -0.14
-			_a_cab_vies = -0.2
 			_a_rolagem = sin(fase * 0.5) * 0.08
 			for i in 2:
 				var si := -1.0 if i == 0 else 1.0
 				_a_pes[i].y += h * 0.07 * pulo
 				var bate := sin(fase * 0.5 + (0.0 if i == 0 else PI)) * 0.04
 				_a_maos_tronco[i] = Vector3(si * h * (0.24 + bate), h * (1.2 + 0.05 * pulo), -h * 0.05)
-		Pose.Estado.LAMENTAR:
-			# Cabeça baixa, ombros caídos, mãos na cintura/pendendo; balanço lento.
+
+
+## Lamento (variante sorteada em reagir()).
+func _lamentar_variante(h: float) -> void:
+	var respira_funda := sin(_tempo * 1.6)
+	match _variante:
+		Lamento.MAOS_NA_CABECA:
+			# "Não acredito": mãos na cabeça, olhando para cima, andando de leve no lugar.
+			_a_incl = -0.06
+			_a_cab_vies = -0.3
+			_a_torcao = sin(_tempo * 0.9) * 0.18
+			for i in 2:
+				var si := -1.0 if i == 0 else 1.0
+				_a_maos_tronco[i] = Vector3(si * h * 0.1, h * 0.97, h * 0.01)
+		Lamento.MAOS_NOS_JOELHOS:
+			# Cansado: mãos nos joelhos, tronco dobrado, respiração funda.
+			_maos_no_corpo = true
+			_a_incl = 0.75 + 0.04 * respira_funda
+			_a_cab_vies = 0.1
+			_a_pelve.y -= h * (0.06 + 0.006 * respira_funda)
+			for i in 2:
+				var si := -1.0 if i == 0 else 1.0
+				_a_pes[i].x = si * h * 0.12
+				_a_maos_tronco[i] = Vector3(si * h * 0.125, h * 0.3, -h * 0.05)
+		_:
+			# Cabeça baixa, ombros caídos, mãos pendendo; balanço lento.
 			_a_incl = 0.3
 			_a_cab_vies = 0.55
 			_a_pelve.y -= h * 0.02
@@ -865,6 +1121,29 @@ func _calcular_alvos(pose: Pose, dt: float) -> void:
 			for i in 2:
 				var si := -1.0 if i == 0 else 1.0
 				_a_maos_tronco[i] = Vector3(si * h * 0.18, h * 0.5, -h * 0.02)
+
+
+## Bola do outro lado da rede (pelo ponto que o atleta olha) = hora de bloquear/defender.
+func _atualizar_leitura(pose: Pose, dt: float) -> void:
+	var alvo := 0.0
+	var eu := _pos_mundo().z
+	if pose.olhar_para != Vector3.ZERO and absf(eu) > 0.05 and signf(pose.olhar_para.z) != signf(eu):
+		alvo = 1.0
+	_leitura = lerpf(_leitura, alvo, 1.0 if _primeiro else 1.0 - exp(-RIGIDEZ_LEITURA * dt))
+
+
+## Carga do salto parada perto da rede (sem vir de passada/corrida) = preparação de bloqueio.
+func _carga_de_bloqueio() -> bool:
+	if absf(_pos_mundo().z) > DIST_REDE_BLOQUEIO:
+		return false
+	return _estado_antes_carga != Pose.Estado.PASSADA and _estado_antes_carga != Pose.Estado.CORRENDO
+
+
+## Arco de 3 pontos com velocidade contínua (Bézier quadrática que passa por `b` no meio).
+func _arco(a: Vector3, b: Vector3, c: Vector3, t: float) -> Vector3:
+	var u := clampf(t, 0.0, 1.0)
+	var ctrl := b * 2.0 - (a + c) * 0.5
+	return a.lerp(ctrl, u).lerp(ctrl.lerp(c, u), u)
 
 
 func _dom(s: float) -> int:
@@ -914,9 +1193,14 @@ func _ciclo_passos(h: float, dir: Vector3, rapidez: float, dt: float, curto: boo
 	_fase = wrapf(_fase + w * dt, 0.0, TAU)
 	var mistura := smoothstep(0.15, 0.8, rapidez)
 	var frente := dir.z < -0.3 and not curto
+	# Passinho lateral: o pé do lado do movimento puxa e o outro vem logo atrás (sem cruzar),
+	# em vez do passo alternado. Quanto mais de lado, menor a defasagem entre os pés.
+	var lateral := absf(dir.x) if curto else 0.0
+	var guia := 1 if dir.x > 0.0 else 0
+	var defasagem := lerpf(PI, DEFASAGEM_PASSINHO, lateral)
 	for i in 2:
 		var si := -1.0 if i == 0 else 1.0
-		var f := _fase + (0.0 if i == 0 else PI)
+		var f := _fase if i == guia else _fase - defasagem
 		var base: Vector3 = _a_pes[i]
 		if not curto:
 			base = Vector3(si * h * 0.07, h * F_TORNOZELO, 0)
@@ -928,6 +1212,8 @@ func _ciclo_passos(h: float, dir: Vector3, rapidez: float, dt: float, curto: boo
 			_a_maos_tronco[i] = Vector3(si * h * 0.16, h * (0.55 + 0.06 * maxf(0.0, -balanco)),
 				h * (0.02 + 0.2 * balanco))
 	_a_pelve.y -= h * 0.018 * absf(sin(_fase)) * mistura
+	# Pulinho do passinho: o quadril sobe um tico quando o pé guia sai do chão.
+	_a_pelve.y += ergue * 0.45 * lateral * maxf(0.0, -sin(_fase)) * mistura
 
 
 ## Curva de 3 pontos: vai de `a` até `b` (em t = meio) e segue até `c`, passando em arco.
@@ -945,6 +1231,8 @@ func _atualizar_maos(pose: Pose, t_tronco: Transform3D, dt: float) -> void:
 	var s := 1.0 if pose.destro else -1.0
 	var p := clampf(pose.progresso, 0.0, 1.0)
 	var alvo := [t_tronco * (_a_maos_tronco[0] as Vector3), t_tronco * (_a_maos_tronco[1] as Vector3)]
+	if _maos_no_corpo:
+		alvo = [_a_maos_tronco[0], _a_maos_tronco[1]]
 	if pose.usar_alvo_maos and is_inside_tree():
 		var ponto := to_local(pose.alvo_maos)
 		var lado := t_tronco.basis.x.normalized()
@@ -963,13 +1251,17 @@ func _atualizar_maos(pose: Pose, t_tronco: Transform3D, dt: float) -> void:
 				alvo[d] = (alvo[d] as Vector3).lerp(ponto, w)
 			_:
 				pass
-	var k := 1.0 if _primeiro else 1.0 - exp(-_rigidez_maos * dt)
+	var w := _rigidez_maos * FATOR_MOLA
 	for i in 2:
 		var ombro := t_tronco * (_p_ombro[i] as Vector3)
 		var a: Vector3 = alvo[i]
 		a = ombro + (a - ombro).limit_length(_braco)
 		a.y = maxf(a.y, _raio_mao * 0.8)
-		_maos[i] = (_maos[i] as Vector3).lerp(a, k)
+		var m: Array = _mola(_maos[i], _v_maos[i], a, w, AMORT_MAOS, dt)
+		var nova: Vector3 = m[0]
+		nova.y = maxf(nova.y, _raio_mao * 0.6)
+		_maos[i] = nova
+		_v_maos[i] = m[1]
 		_definir(Osso.MAO_E + i, Transform3D(Basis.IDENTITY, _maos[i] - (_p_mao[i] as Vector3)))
 
 

@@ -1,6 +1,7 @@
 ## Efeitos baratos que reagem ao jogo, criados pelo ConstrutorCenario (assim valem em qualquer cena):
 ## - sombra mole embaixo de cada atleta (um MultiMesh = 1 draw call, encolhe no pulo);
-## - poeira nos passos, saltos e pousos (poucos CPUParticles3D reaproveitados em fila);
+## - poeira nos passos, saltos, pousos, mergulhos e quiques da bola (poucos CPUParticles3D
+##   reaproveitados em fila);
 ## - balanço da rede quando a bola bate nela (só um parâmetro do shader da rede).
 ## Acha atletas e bola olhando os irmãos do cenário no mundo; sem atletas, não faz nada.
 class_name EfeitosAmbiente
@@ -18,6 +19,7 @@ var _sombras: MultiMeshInstance3D
 var _puffs: Array[CPUParticles3D] = []
 var _proximo_puff := 0
 var _metros := {}  # Atleta -> metros andados desde o último passo
+var _estado_antes := {}  # Atleta -> Atleta.Estado do quadro anterior (para ver o mergulho)
 # Rede.
 var _t_rede := -1.0
 var _bola_na_rede := false
@@ -49,6 +51,8 @@ func _ao_entrar(n: Node) -> void:
 		_preparar_sombras()
 	elif n is Bola:
 		_bola = n
+		if not _bola.quicou.is_connected(_ao_quique):
+			_bola.quicou.connect(_ao_quique)
 
 
 # ---------------------------------------------------------------- sombras
@@ -96,9 +100,13 @@ func _criar_poeira() -> void:
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	# BILLBOARD_PARTICLES: encara a câmera e respeita a escala de cada partícula.
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	mat.vertex_color_use_as_albedo = true
 	mat.disable_receive_shadows = true
+	# Antes o quad aparecia como um quadrado branco: agora é um disco (miolo + aro), estilo pixel.
+	mat.albedo_texture = _textura_disco()
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	quad.material = mat
 	var rampa := Gradient.new()
 	rampa.set_color(0, _cfg.cor_poeira)
@@ -131,6 +139,22 @@ func _criar_poeira() -> void:
 		_puffs.append(p)
 
 
+## Disco da poeira em degraus (miolo mais forte, aro mais fraco, fora transparente).
+func _textura_disco() -> GradientTexture2D:
+	var g := Gradient.new()
+	g.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
+	g.offsets = PackedFloat32Array([0.0, _cfg.miolo_poeira, _cfg.aro_poeira])
+	g.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.55), Color(1, 1, 1, 0)])
+	var t := GradientTexture2D.new()
+	t.gradient = g
+	t.fill = GradientTexture2D.FILL_RADIAL
+	t.fill_from = Vector2(0.5, 0.5)
+	t.fill_to = Vector2(1.0, 0.5)
+	t.width = _cfg.resolucao_poeira
+	t.height = _cfg.resolucao_poeira
+	return t
+
+
 ## Solta um puff de poeira com `n` partículas nos pés de um atleta (reaproveita o mais antigo).
 func _soltar_poeira(pos: Vector3, n: int) -> void:
 	if _puffs.is_empty():
@@ -142,6 +166,29 @@ func _soltar_poeira(pos: Vector3, n: int) -> void:
 	p.initial_velocity_max = _cfg.vel_poeira
 	p.restart()
 	p.emitting = true
+
+
+## Bola batendo no chão: poeirinha proporcional à força da batida.
+func _ao_quique(ponto: Vector3, vel_impacto: float) -> void:
+	if vel_impacto < _cfg.vel_min_quique:
+		return
+	var f := clampf(vel_impacto / _cfg.vel_quique_cheio, 0.0, 1.0)
+	_soltar_poeira(ponto, roundi(lerpf(_cfg.particulas_quique * 0.4, _cfg.particulas_quique, f)))
+
+
+## Mergulho: puff ao sair do chão e um maior (com o rastro à frente) ao cair deslizando.
+func _mergulhos() -> void:
+	for a in _atletas:
+		var antes: int = _estado_antes.get(a, a.estado)
+		if a.estado != antes:
+			var frente := Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(a.yaw))
+			if a.estado == Atleta.Estado.PEIXINHO:
+				_soltar_poeira(a.posicao_fisica(), _cfg.particulas_salto)
+			elif a.estado == Atleta.Estado.CAIDO and antes == Atleta.Estado.PEIXINHO:
+				var p := a.posicao_fisica()
+				_soltar_poeira(p + frente * _cfg.avanco_poeira_mergulho, _cfg.particulas_mergulho)
+				_soltar_poeira(p, _cfg.particulas_pouso)
+		_estado_antes[a] = a.estado
 
 
 func _ao_pouso(a: Atleta) -> void:
@@ -205,5 +252,6 @@ func _process(dt: float) -> void:
 		return
 	_atualizar_sombras()
 	_passos(dt)
+	_mergulhos()
 	_rede()
 	_atualizar_rede(dt)

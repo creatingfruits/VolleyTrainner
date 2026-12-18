@@ -19,6 +19,16 @@ const ESCALA_DIST := 1.45
 ## Mão em 1ª pessoa um pouco menor que a do corpo (fica perto da câmera).
 const FATOR_RAIO := 0.85
 const OMBRO := Vector3(0.2, -0.27, 0.05)
+## Mãos em mola (passam de leve do alvo e assentam) e balanço contrário ao movimento (inércia):
+## metros de atraso por m/s de velocidade (no espaço dos olhos) e o atraso máximo.
+const AMORT_MOLA := 0.7
+const FATOR_MOLA := 1.1
+const PASSO_MOLA := 1.0 / 120.0
+const INERCIA_POR_MS := 0.012
+const INERCIA_MAX := 0.06
+## Balanço da corrida: passos por metro (fase acompanha a velocidade) e amplitude (m).
+const PASSOS_POR_METRO := 0.75
+const BALANCO_CORRIDA := 0.05
 
 var esqueleto: Skeleton3D
 var malha: MeshInstance3D
@@ -31,6 +41,9 @@ var _cotovelo_dir := [Vector3.DOWN, Vector3.DOWN]
 var _antebraco := 0.0
 var _primeiro := true
 var _tempo := 0.0
+var _v_maos := [Vector3.ZERO, Vector3.ZERO]
+var _fase_corrida := 0.0
+var _inercia := Vector3.ZERO
 
 
 ## altura = altura do atleta (o tamanho da mão acompanha o do corpo).
@@ -84,6 +97,14 @@ func aplicar_pose(pose: Pose, dt: float) -> void:
 	if esqueleto == null:
 		return
 	_tempo += dt
+	var rapidez := Vector2(pose.velocidade.x, pose.velocidade.z).length()
+	_fase_corrida = wrapf(_fase_corrida + TAU * PASSOS_POR_METRO * maxf(rapidez, 1.0) * dt, 0.0, TAU)
+	# Inércia: as mãos ficam um pouco para trás do movimento do corpo (no espaço dos olhos).
+	var v_local := Vector3.ZERO
+	if is_inside_tree():
+		v_local = global_transform.basis.orthonormalized().inverse() * pose.velocidade
+	var alvo_inercia := (-v_local * INERCIA_POR_MS).limit_length(INERCIA_MAX)
+	_inercia = _inercia.lerp(alvo_inercia, 1.0 if _primeiro else 1.0 - exp(-RIGIDEZ * dt))
 	var s := 1.0 if pose.destro else -1.0
 	var p := clampf(pose.progresso, 0.0, 1.0)
 	var d := 1 if s > 0.0 else 0
@@ -101,7 +122,7 @@ func aplicar_pose(pose: Pose, dt: float) -> void:
 			for i in 2:
 				alvo[i].y += sin(_tempo * 2.2) * 0.004
 		Pose.Estado.CORRENDO, Pose.Estado.PASSADA:
-			var b := sin(_tempo * 9.0) * 0.05
+			var b := sin(_fase_corrida) * BALANCO_CORRIDA
 			alvo = [Vector3(-0.27, -0.42 + b, -0.38), Vector3(0.27, -0.42 - b, -0.38)]
 			if pose.estado == Pose.Estado.PASSADA:
 				for i in 2:
@@ -178,13 +199,17 @@ func aplicar_pose(pose: Pose, dt: float) -> void:
 				var w := 1.0 - smoothstep(0.0, 0.3, absf(p - 0.35))
 				alvo[d] = (alvo[d] as Vector3).lerp(pt, w)
 	var k := 1.0 if _primeiro else 1.0 - exp(-rigidez * dt)
+	var w := rigidez * FATOR_MOLA
 	_antebraco = lerpf(_antebraco, antebraco, 1.0 if _primeiro else 1.0 - exp(-RIGIDEZ * dt))
 	for i in 2:
 		var si := -1.0 if i == 0 else 1.0
 		var ombro := Vector3(si * OMBRO.x, OMBRO.y, OMBRO.z)
 		var a: Vector3 = alvo[i]
 		a = ombro + (a - ombro).limit_length(ALCANCE)
-		_maos[i] = (_maos[i] as Vector3).lerp(a, k)
+		# Inércia só fora do contato (quando a lógica pede um ponto exato, a mão vai nele).
+		if not pose.usar_alvo_maos:
+			a += _inercia
+		_mola_mao(i, a, w, dt)
 		_cotovelo_dir[i] = (_cotovelo_dir[i] as Vector3).slerp(cot[i], k)
 		esqueleto.set_bone_pose_position(Osso.MAO_E + i, _maos[i])
 		# Antebraço: do punho em direção ao cotovelo (some encolhendo quando não é usado).
@@ -200,6 +225,24 @@ func aplicar_pose(pose: Pose, dt: float) -> void:
 		esqueleto.set_bone_pose_rotation(Osso.ANTEBRACO_E + i, b.get_rotation_quaternion())
 		esqueleto.set_bone_pose_scale(Osso.ANTEBRACO_E + i, Vector3.ONE * esc)
 	_primeiro = false
+
+
+## Move a mão `i` até `alvo` como mola amortecida (subpassos fixos, estável em quadro lento).
+func _mola_mao(i: int, alvo: Vector3, w: float, dt: float) -> void:
+	if _primeiro:
+		_maos[i] = alvo
+		_v_maos[i] = Vector3.ZERO
+		return
+	var x: Vector3 = _maos[i]
+	var v: Vector3 = _v_maos[i]
+	var n := ceili(dt / PASSO_MOLA)
+	if n > 0:
+		var h := dt / n
+		for j in n:
+			v += ((alvo - x) * (w * w) - v * (2.0 * AMORT_MOLA * w)) * h
+			x += v * h
+	_maos[i] = x
+	_v_maos[i] = v
 
 
 ## Posição global do centro de uma mão.

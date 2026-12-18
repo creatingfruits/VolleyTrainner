@@ -10,6 +10,18 @@ const PRIORIDADE_BOLA := 10
 ## A sombra cresce e clareia com a altura da bola.
 const SOMBRA_ESCALA_POR_METRO := 0.06
 const SOMBRA_ALTURA_SUMICO := 12.0
+## "Amassado" da bola (só visual) quando ela muda de velocidade de repente (chão, rede, contato):
+## achata na direção do impacto e volta balançando. Fração máxima, duração (s), variação de
+## velocidade (m/s) que dá o máximo e a mínima que conta.
+const AMASSA_MAX := 0.3
+const AMASSA_DURACAO := 0.16
+const AMASSA_DV_CHEIO := 20.0
+const AMASSA_DV_MIN := 2.5
+## Quantas meias-oscilações a bola faz voltando ao formato redondo.
+const AMASSA_BALANCO := 3.0
+
+## A bola bateu no chão (ponto no chão e velocidade vertical da batida, m/s). Só para efeitos.
+signal quicou(ponto: Vector3, velocidade_impacto: float)
 
 @export var config_bola: ConfigBola
 @export var config_quadra: ConfigQuadra
@@ -27,6 +39,10 @@ var _sombra: MeshInstance3D
 var _mat_sombra: ShaderMaterial
 var _pos_anterior := Vector3.ZERO
 var _rot_acumulada := Basis.IDENTITY
+var _amassa_dir := Vector3.UP
+var _amassa_forca := 0.0
+var _t_amassa := -1.0
+var _vel_ultima := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -68,7 +84,15 @@ func avancar(dt: float) -> void:
 	if not ativa:
 		return
 	_pos_anterior = fisica.posicao
+	var v0 := fisica.velocidade
 	fisica.passo(dt)
+	var batidas := FisicaBola.Evento.TOCOU_CHAO | FisicaBola.Evento.TOCOU_REDE \
+		| FisicaBola.Evento.TOCOU_ANTENA | FisicaBola.Evento.TOCOU_POSTE
+	if fisica.eventos & batidas:
+		_amassar(fisica.velocidade - v0)
+	if fisica.teve_evento(FisicaBola.Evento.TOCOU_CHAO):
+		quicou.emit(fisica.ponto_chao, absf(v0.y))
+	_vel_ultima = fisica.velocidade
 	_rot_acumulada = _rot_acumulada.rotated(
 		fisica.giro.normalized() if fisica.giro.length() > 0.01 else Vector3.UP,
 		fisica.giro.length() * dt).orthonormalized()
@@ -76,12 +100,15 @@ func avancar(dt: float) -> void:
 
 ## Avisa que a física foi relançada por fora (contato): evita "pulo" na interpolação.
 func relancada() -> void:
+	if ativa:
+		_amassar(fisica.velocidade - _vel_ultima)
+	_vel_ultima = fisica.velocidade
 	ativa = true
 	_segurada = false
 	visible = true
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if _segurada:
 		_malha.global_position = fisica.posicao
 		_malha.scale = Vector3.ONE * _escala_na_tela(fisica.posicao)
@@ -92,13 +119,42 @@ func _process(_delta: float) -> void:
 	var f := Engine.get_physics_interpolation_fraction()
 	var p := _pos_anterior.lerp(fisica.posicao, f)
 	_malha.global_position = p
-	_malha.basis = _rot_acumulada.scaled(Vector3.ONE * _escala_na_tela(p))
+	_malha.basis = _base_amassada(delta) * _rot_acumulada.scaled(Vector3.ONE * _escala_na_tela(p))
 	var altura := maxf(p.y - fisica.raio(), 0.0)
 	_sombra.global_position = Vector3(p.x, 0.012, p.z)
 	var escala := 1.0 + altura * SOMBRA_ESCALA_POR_METRO
 	_sombra.scale = Vector3(escala, 1.0, escala)
 	_mat_sombra.set_shader_parameter("opacidade",
 		0.55 * clampf(1.0 - altura / SOMBRA_ALTURA_SUMICO, 0.25, 1.0))
+
+
+## Começa o "amassado" na direção da variação de velocidade `dv` (se for forte o bastante).
+func _amassar(dv: Vector3) -> void:
+	var forca := dv.length()
+	if forca < AMASSA_DV_MIN:
+		return
+	_amassa_dir = dv / forca
+	_amassa_forca = AMASSA_MAX * clampf(forca / AMASSA_DV_CHEIO, 0.0, 1.0)
+	_t_amassa = 0.0
+
+
+## Base de escala do amassado: achata ao longo da direção do impacto e alarga em volta
+## (volume quase constante), balançando até voltar ao redondo.
+func _base_amassada(dt: float) -> Basis:
+	if _t_amassa < 0.0:
+		return Basis.IDENTITY
+	_t_amassa += dt
+	var u := _t_amassa / AMASSA_DURACAO
+	if u >= 1.0:
+		_t_amassa = -1.0
+		return Basis.IDENTITY
+	var k := _amassa_forca * (1.0 - u) * (1.0 - u) * cos(u * PI * AMASSA_BALANCO)
+	var n := _amassa_dir
+	var cols: Array[Vector3] = []
+	for e: Vector3 in [Vector3.RIGHT, Vector3.UP, Vector3.BACK]:
+		var ao_longo := n * n.dot(e)
+		cols.append(e - ao_longo * k + (e - ao_longo) * (k * 0.5))
+	return Basis(cols[0], cols[1], cols[2])
 
 
 ## Fator de desenho da bola nesta posição (maior de longe, até o máximo).

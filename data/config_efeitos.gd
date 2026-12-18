@@ -26,6 +26,17 @@ extends Resource
 @export var cor_poeira := Color(0.78, 0.8, 0.9, 0.4)
 @export var vel_poeira := 0.9
 @export var subida_poeira := 0.5
+## Desenho de cada grão: raio do miolo e do aro (fração do raio) e resolução da textura (px).
+@export_range(0.0, 1.0, 0.05) var miolo_poeira := 0.5
+@export_range(0.0, 1.0, 0.05) var aro_poeira := 0.85
+@export var resolucao_poeira := 16
+## Mergulho: partículas na chegada ao chão e quanto à frente (m) do corpo ela levanta.
+@export var particulas_mergulho := 12
+@export var avanco_poeira_mergulho := 0.9
+## Quique da bola: partículas no máximo, velocidade vertical (m/s) mínima e a que dá o máximo.
+@export var particulas_quique := 8
+@export var vel_min_quique := 2.5
+@export var vel_quique_cheio := 12.0
 
 @export_group("Rede")
 ## Deslocamento máximo (m), quanto demora a parar (s), frequência (Hz) e alcance (m) do balanço.
@@ -52,6 +63,17 @@ extends Resource
 @export_group("Halos dos postes")
 @export var tamanho_halo := 2.2
 @export var cor_halo := Color(0.82, 0.9, 1.0, 0.32)
+
+@export_group("Feixes de luz dos postes")
+## Cone de luz aditivo embaixo de cada lâmpada (1 malha para todos = 1 draw call).
+@export var feixes_luz := true
+@export var cor_feixe := Color(0.8, 0.88, 1.0, 0.16)
+## Raio (m) do feixe no chão, lados do cone e quanto o pé do feixe vai em direção à quadra (0–1).
+@export var raio_feixe_chao := 2.0
+@export var lados_feixe := 10
+@export_range(0.0, 1.0, 0.05) var inclinacao_feixe := 0.2
+## Poeirinha brilhando dentro do feixe.
+@export var brilho_poeira_feixe := 0.7
 
 @export_group("Céu")
 ## Estrelas: fração das células do céu com estrela, tamanho da célula (maior = mais estrelas) e brilho.

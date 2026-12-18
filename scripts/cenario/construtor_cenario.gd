@@ -37,6 +37,9 @@ var _rng := RandomNumberGenerator.new()
 var _pontas_luz: Array[Vector3] = []   # posição das lâmpadas (para os halos)
 var _torcida := MalhaCenario.new()      # silhuetas da torcida (balançam no shader)
 var _halos := MalhaCenario.new()        # halos das lâmpadas
+var _feixes := MalhaCenario.new()       # cones de luz embaixo das lâmpadas
+## Raio do feixe na saída da lâmpada (m).
+const RAIO_FEIXE_LAMPADA := 0.22
 
 # Medidas derivadas.
 var _zona := Vector2.ZERO        # meia largura / meio comprimento da zona livre
@@ -571,6 +574,24 @@ func _criar_torcida() -> void:
 					Vector3(0.24, 0.26, 0.24), cor.lightened(0.12))
 
 
+## Cone de luz de cada lâmpada até o chão, um pouco inclinado para a quadra (todos numa malha só).
+func _criar_feixes() -> void:
+	var lados := maxi(efeitos.lados_feixe, 3)
+	for topo in _pontas_luz:
+		var chao := Vector3(topo.x * (1.0 - efeitos.inclinacao_feixe), 0.0, topo.z)
+		for j in lados:
+			var a0 := TAU * j / lados
+			var a1 := TAU * (j + 1) / lados
+			var d0 := Vector3(cos(a0), 0.0, sin(a0))
+			var d1 := Vector3(cos(a1), 0.0, sin(a1))
+			var u0 := float(j) / lados
+			var u1 := float(j + 1) / lados
+			_feixes.quad(topo + d0 * RAIO_FEIXE_LAMPADA, topo + d1 * RAIO_FEIXE_LAMPADA,
+				chao + d1 * efeitos.raio_feixe_chao, chao + d0 * efeitos.raio_feixe_chao,
+				(d0 + d1).normalized(), Color.WHITE,
+				PackedVector2Array([Vector2(u0, 0), Vector2(u1, 0), Vector2(u1, 1), Vector2(u0, 1)]))
+
+
 ## Halo suave em cada lâmpada acesa (um quad por poste, todos numa malha só).
 func _criar_halos() -> void:
 	for p in _pontas_luz:
@@ -601,6 +622,15 @@ func _finalizar_malhas() -> void:
 		var halo := _instancia("HalosPostes", _halos.gerar(), mat_halo)
 		halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		halo.extra_cull_margin = efeitos.tamanho_halo
+	if efeitos.feixes_luz:
+		_criar_feixes()
+	if not _feixes.vazia():
+		var mat_feixe := ShaderMaterial.new()
+		mat_feixe.shader = load("res://shaders/cenario_feixe.gdshader")
+		mat_feixe.set_shader_parameter("cor", efeitos.cor_feixe)
+		mat_feixe.set_shader_parameter("brilho_poeira", efeitos.brilho_poeira_feixe)
+		var feixe := _instancia("FeixesPostes", _feixes.gerar(), mat_feixe)
+		feixe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if not _torcida.vazia():
 		var mat_torcida := ShaderMaterial.new()
 		mat_torcida.shader = load("res://shaders/cenario_torcida.gdshader")
