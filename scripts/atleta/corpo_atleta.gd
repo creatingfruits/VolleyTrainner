@@ -104,6 +104,12 @@ const DIST_REDE_BLOQUEIO := 1.4
 const POUSO_ABRE_MAOS := 0.09
 ## Deslocamento lateral ("passinho"): defasagem entre os pés (rad; PI = passo alternado normal).
 const DEFASAGEM_PASSINHO := PI * 0.42
+## Leitura de jogo no "pronto": com a bola do outro lado, quem está perto da rede (até
+## DIST_REDE_BLOQUEIO) ergue as mãos para bloquear e quem está no fundo abaixa na defesa,
+## quicando na ponta dos pés (frequência em Hz e altura em fração da altura).
+const QUIQUE_DEFESA_HZ := 2.4
+const QUIQUE_DEFESA_ALT := 0.008
+const RIGIDEZ_LEITURA := 3.0
 ## Variantes de comemoração e lamento (sorteadas a cada reação para os bonecos não ficarem iguais).
 enum Comemoracao { PULINHOS, SOCO_NO_AR, PALMAS, BRACOS_ABERTOS }
 enum Lamento { CABECA_BAIXA, MAOS_NA_CABECA, MAOS_NOS_JOELHOS }
@@ -199,6 +205,8 @@ var _t_est := 0.0
 ## Mãos com alvo no espaço do corpo (não do tronco): mãos nos joelhos etc.
 var _maos_no_corpo := false
 var _variante := 0
+## 0 = neutro, 1 = bola do outro lado (postura de bloqueio/defesa), suavizado.
+var _leitura := 0.0
 
 
 func _ready() -> void:
@@ -812,6 +820,7 @@ func _calcular_alvos(pose: Pose, dt: float) -> void:
 	var olhar_yaw := clampf(_olhar_yaw_no(pose), -1.0, 1.0)
 	_a_cab_vies = 0.0
 	_maos_no_corpo = false
+	_atualizar_leitura(pose, dt)
 	# Amortecimento da aterrissagem (vale para qualquer pose no chão).
 	if not no_ar and _impacto > 0.0:
 		_a_pelve.y -= h * IMPACTO_PELVE * _impacto
@@ -819,15 +828,27 @@ func _calcular_alvos(pose: Pose, dt: float) -> void:
 
 	match est:
 		Pose.Estado.PRONTO:
-			_base_pronto(h, 0.05, 0.26)
+			var junto_rede := absf(_pos_mundo().z) < DIST_REDE_BLOQUEIO
+			var l := _leitura
+			if junto_rede:
+				_base_pronto(h, 0.05 + 0.02 * l, 0.26 - 0.16 * l)
+			else:
+				_base_pronto(h, 0.05 + 0.07 * l, 0.26 + 0.14 * l)
+				for i in 2:
+					_a_pes[i].x *= 1.0 + 0.25 * l  # base mais aberta na defesa
 			# Idle vivo: respira com o tronco, passa o peso de um pé para o outro, ombros mexem.
-			_a_incl += sin(_tempo * 2.2) * 0.02
-			_a_rolagem = sin(_tempo * 0.9) * 0.035
-			_a_pelve.x += sin(_tempo * 0.9) * h * 0.008
+			_a_incl += sin(_tempo * 2.2) * 0.02 * (1.0 - l)
+			_a_rolagem = sin(_tempo * 0.9) * 0.035 * (1.0 - l)
+			_a_pelve.x += sin(_tempo * 0.9) * h * 0.008 * (1.0 - l)
+			_a_pelve.y += absf(sin(_tempo * PI * QUIQUE_DEFESA_HZ)) * h * QUIQUE_DEFESA_ALT * l
 			_a_torcao = olhar_yaw * 0.3 + sin(_tempo * 0.6) * 0.04
 			for i in 2:
 				var si := -1.0 if i == 0 else 1.0
-				_a_maos_tronco[i] = Vector3(si * h * 0.13, h * 0.62 + respira, -h * 0.22)
+				var neutra := Vector3(si * h * 0.13, h * 0.62 + respira, -h * 0.22)
+				var lida := Vector3(si * h * 0.16, h * 0.5, -h * 0.26)  # defesa: mãos baixas e abertas
+				if junto_rede:
+					lida = Vector3(si * h * 0.13, h * 0.8, -h * 0.13)  # bloqueio: mãos nos ombros
+				_a_maos_tronco[i] = neutra.lerp(lida, l)
 		Pose.Estado.CORRENDO:
 			_ciclo_passos(h, dir, rapidez, dt, false)
 			_a_incl = 0.12 + 0.035 * clampf(-vh.z, -2.0, 6.0)
@@ -1100,6 +1121,15 @@ func _lamentar_variante(h: float) -> void:
 			for i in 2:
 				var si := -1.0 if i == 0 else 1.0
 				_a_maos_tronco[i] = Vector3(si * h * 0.18, h * 0.5, -h * 0.02)
+
+
+## Bola do outro lado da rede (pelo ponto que o atleta olha) = hora de bloquear/defender.
+func _atualizar_leitura(pose: Pose, dt: float) -> void:
+	var alvo := 0.0
+	var eu := _pos_mundo().z
+	if pose.olhar_para != Vector3.ZERO and absf(eu) > 0.05 and signf(pose.olhar_para.z) != signf(eu):
+		alvo = 1.0
+	_leitura = lerpf(_leitura, alvo, 1.0 if _primeiro else 1.0 - exp(-RIGIDEZ_LEITURA * dt))
 
 
 ## Carga do salto parada perto da rede (sem vir de passada/corrida) = preparação de bloqueio.

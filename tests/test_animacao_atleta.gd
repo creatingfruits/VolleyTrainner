@@ -169,3 +169,24 @@ func test_poeira_e_disco_e_feixes_existem() -> void:
 	cen._ready()  # monta sem entrar na árvore (o executor roda antes da árvore existir)
 	verificar(cen.get_node_or_null("FeixesPostes") != null, "feixes de luz dos postes criados")
 	cen.free()
+
+
+func test_leitura_bola_do_outro_lado() -> void:
+	# Fundo de quadra: abaixa na defesa quando a bola está do outro lado.
+	var c := _novo_corpo()
+	c.position = Vector3(0, 0, 6.0)
+	var p := Pose.new()
+	p.olhar_para = Vector3(0, 2, 4.0)
+	_rodar(c, p, 90)
+	var pelve_neutra := c._pelve.y
+	p.olhar_para = Vector3(0, 2, -4.0)
+	_rodar(c, p, 120)
+	verificar(c._leitura > 0.9, "percebe a bola do outro lado")
+	verificar(c._pelve.y < pelve_neutra - 0.05, "abaixa na postura de defesa")
+	c.free()
+	# Junto da rede: mãos sobem para o bloqueio.
+	var b := _novo_corpo()
+	b.position = Vector3(0, 0, 0.8)
+	_rodar(b, p, 120)
+	verificar((b._maos[1] as Vector3).y > 1.2, "junto da rede ergue as mãos para bloquear")
+	b.free()
