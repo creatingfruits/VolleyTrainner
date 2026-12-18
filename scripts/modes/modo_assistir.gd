@@ -129,9 +129,14 @@ func _mostrar(texto: String, duracao := 2.5) -> void:
 func _ao_fim_da_partida(r: Dictionary) -> void:
 	var vencedor := "TIME A" if r["vencedor"] == Modo4x4.LADO_JOGADOR else "TIME B"
 	_mostrar("%s venceu! Nova partida em instantes..." % vencedor, camera_cfg.pausa_fim_partida)
-	get_tree().create_timer(camera_cfg.pausa_fim_partida).timeout.connect(func():
-		if is_inside_tree() and not _saindo:
-			get_tree().reload_current_scene())
+	# Timer em tempo real (ignora o time_scale) ligado a um método: se a cena for trocada antes,
+	# a conexão some junto com este nó (uma lambda podia rodar com o nó já liberado).
+	get_tree().create_timer(camera_cfg.pausa_fim_partida, true, false, true).timeout.connect(_recomecar)
+
+
+func _recomecar() -> void:
+	if is_inside_tree() and not _saindo:
+		get_tree().reload_current_scene()
 
 
 func _sair() -> void:

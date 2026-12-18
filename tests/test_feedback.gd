@@ -150,6 +150,8 @@ func test_flash_tela_e_particulas() -> void:
 	verificar(c.amount <= 64, "confete barato para celular")
 	verificar_igual(c.layers, DesenhoChao.camada_nitida(), "confete na camada nítida")
 	c.definir_cores([DesenhoChao.COR_OURO, DesenhoChao.COR_CORAL] as Array[Color])
+	# Na árvore, como no jogo (fora dela posicionar no mundo dá erro no console).
+	_raiz().add_child(c)
 	c.disparar(PONTO)
 	verificar(c.ativo(), "confete dispara")
 	c.free()
@@ -157,6 +159,7 @@ func test_flash_tela_e_particulas() -> void:
 
 func test_efeitos_jogada_por_tipo() -> void:
 	var e := EfeitosJogada.new()
+	_raiz().add_child(e)
 	e.flash_tela = FlashTela.new()
 	var tremor := TremorCamera.new()
 	e.tremor = tremor
@@ -212,3 +215,7 @@ func test_sons_das_jogadas_existem_e_tocam() -> void:
 	s.tocar_torcida_ponto(true)
 	s.tocar_torcida_ponto(false)
 	s.free()
+
+
+func _raiz() -> Window:
+	return (Engine.get_main_loop() as SceneTree).root

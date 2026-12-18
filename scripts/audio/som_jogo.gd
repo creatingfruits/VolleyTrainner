@@ -135,6 +135,23 @@ func _garantir() -> void:
 	_criar_pool()
 
 
+## Saindo da cena (jogar de novo, menu, fim do app): para todos os tocadores. Tocador que
+## sai da árvore ainda tocando deixa o "playback" preso no servidor de áudio (vazamento
+## de ObjectDB que aparece no console a cada partida).
+func _exit_tree() -> void:
+	parar_tudo()
+
+
+## Para todos os sons (efeitos, interface e ambiente).
+func parar_tudo() -> void:
+	for p in _pool_3d:
+		p.stop()
+	for q in _pool_2d:
+		q.stop()
+	if _ambiente != null:
+		_ambiente.stop()
+
+
 func _process(_delta: float) -> void:
 	if _alvo_ouvinte != null and is_instance_valid(_alvo_ouvinte) and _alvo_ouvinte.is_inside_tree():
 		_ouvinte.global_transform = _alvo_ouvinte.global_transform

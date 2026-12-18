@@ -4,6 +4,11 @@ extends SceneTree
 
 
 func _initialize() -> void:
+	# Roda no primeiro quadro: aí a árvore já está ativa e nós postos na raiz entram nela de verdade.
+	_rodar.call_deferred()
+
+
+func _rodar() -> void:
 	var total := 0
 	var falhou := 0
 	for arquivo in DirAccess.get_files_at("res://tests"):
@@ -14,8 +19,14 @@ func _initialize() -> void:
 			var nome: String = metodo["name"]
 			if not nome.begins_with("test_"):
 				continue
+			var orfaos_antes := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
 			var caso: CasoTeste = script.new()
 			caso.call(nome)
+			await process_frame  # deixa os queue_free() acontecerem antes de contar
+			# Nó criado fora da árvore e não liberado = vazamento (aparece como "leaked at exit").
+			var orfaos := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) - orfaos_antes
+			if orfaos > 0:
+				print("  AVISO %s :: %s deixou %d nó(s) sem liberar" % [arquivo, nome, orfaos])
 			total += 1
 			if caso.falhas.is_empty():
 				print("  ok   %s :: %s" % [arquivo, nome])

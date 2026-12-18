@@ -100,3 +100,4 @@ func test_jogador_tem_tolerancia_maior_no_ataque() -> void:
 	var ponto := a.ponto_contato(Atleta.Acao.ATAQUE)
 	var cont := Contato.new(cc, cb, cq)
 	verificar(cont.qualidade(a, Atleta.Acao.ATAQUE, ponto + Vector3(0, 0.9, 0)) >= 0.0, "bola 0,9 m acima da mão ainda é alcançada")
+	a.free()

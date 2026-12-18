@@ -44,4 +44,8 @@ func _rodar() -> void:
 	print("pontos=%d toques=%d (%.1f por rally) tempo_jogo=%.0fs" % [_pontos, _toques,
 		float(_toques) / maxf(_pontos, 1), modo.tempo])
 	print("motivos: " + ", ".join(txt))
+	# Libera a cena e espera o servidor de áudio soltar os sons antes de sair (sem "leaked at exit").
+	cena.queue_free()
+	for _i in 10:
+		await process_frame
 	quit(0 if not _resumo.is_empty() else 1)
