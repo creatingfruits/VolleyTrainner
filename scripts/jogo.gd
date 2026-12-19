@@ -865,7 +865,8 @@ func _atualizar_camera_lenta() -> void:
 		return
 	var armada := modo.acao_armada_jogador
 	var alvo := 1.0
-	if not Sessao.camera_lenta:
+	# Desligada nas configurações, ou o jogador caído/mergulhando: tempo normal.
+	if not Sessao.camera_lenta or jogador.estado == Atleta.Estado.CAIDO or jogador.estado == Atleta.Estado.PEIXINHO:
 		armada = Atleta.Acao.NENHUMA
 	if armada == Atleta.Acao.ATAQUE:
 		alvo = controles_cfg.camera_lenta
