@@ -59,6 +59,22 @@ func _fotos_partida(saida: String) -> void:
 		await process_frame
 		await process_frame
 		_salvar("%s/%s.png" % [saida, m[2]])
+	# Pausa e configurações por cima da partida.
+	cena.pipeline.seguir(cena.jogador.olhos, 75.0)
+	cena.pausar()
+	for i in 6:
+		await process_frame
+	_salvar(saida + "/14_pausa.png")
+	cena._abrir_configuracoes()
+	for i in 6:
+		await process_frame
+	_salvar(saida + "/15_configuracoes.png")
+	cena._tela_config._mostrar_aba(2)
+	for i in 6:
+		await process_frame
+	_salvar(saida + "/16_configuracoes_som.png")
+	cena._fechar_sobrepostas()
+	cena.continuar()
 	cena.queue_free()
 	await process_frame
 

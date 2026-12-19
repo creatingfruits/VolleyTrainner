@@ -135,6 +135,21 @@ func _botao_em(p: Vector2) -> StringName:
 	return &""
 
 
+## Solta todos os dedos (ao pausar: os toques soltos com o jogo parado se perderiam).
+func soltar_tudo() -> void:
+	for dedo in _dedos_botao.keys():
+		botao_solto.emit(_dedos_botao[dedo])
+	_dedos_botao.clear()
+	for id in _teclas_seguradas.keys():
+		botao_solto.emit(id)
+	_teclas_seguradas.clear()
+	_dedo_joystick = -1
+	_dedo_olhar = -1
+	vetor_mover = Vector2.ZERO
+	olhar_acumulado = Vector2.ZERO
+	queue_redraw()
+
+
 func esta_segurando(id: StringName) -> bool:
 	return id in _dedos_botao.values() or _teclas_seguradas.has(id)
 

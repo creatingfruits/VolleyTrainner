@@ -45,6 +45,8 @@ const CONFETE_QTD_DELES := 16
 
 var tremor: TremorCamera
 var flash_tela: FlashTela
+## Efeitos visuais ligados (configuração do jogador). Desligados, só os textos aparecem.
+var visuais := true
 
 var _ondas: Array[OndaImpacto] = []
 var _textos: Array[TextoJogada] = []
@@ -113,18 +115,18 @@ func jogada(tipo: StringName, posicao: Vector3, forca: float, qualidade: float, 
 			_onda(posicao, cor, OndaImpacto.Estilo.ANEL,
 				lerpf(CORTADA_CHOQUE_DIAMETRO.x, CORTADA_CHOQUE_DIAMETRO.y, f), CORTADA_CHOQUE_DURACAO,
 				lerpf(0.5, 0.9, f))
-			_faisca.disparar(posicao)
+			if visuais: _faisca.disparar(posicao)
 		&"bloqueio_ponto":
 			_onda(posicao, CLARO, OndaImpacto.Estilo.RAIOS, BLOQUEIO_DIAMETRO, BLOQUEIO_DURACAO)
 			_onda(posicao, cor, OndaImpacto.Estilo.ANEL, BLOQUEIO_DIAMETRO * 1.2, BLOQUEIO_DURACAO * 1.3)
-			_faisca.disparar(posicao)
+			if visuais: _faisca.disparar(posicao)
 			_texto("BLOQUEIO!", posicao, cor)
 		&"bloqueio_toque":
 			_onda(posicao, BRANCO, OndaImpacto.Estilo.ANEL, FINTA_DIAMETRO, FINTA_DURACAO, FINTA_ALFA)
 		&"bloqueio_explorado":
 			# Bola na mão de fora do bloqueio e para fora: o mérito é de quem atacou.
 			_onda(posicao, CLARO, OndaImpacto.Estilo.RAIOS, QUEBRADO_DIAMETRO, QUEBRADO_DURACAO)
-			_faisca.disparar(posicao)
+			if visuais: _faisca.disparar(posicao)
 			_texto("EXPLOROU O BLOQUEIO!", posicao, CORAL if nosso else OURO)
 		&"corte":
 			_onda(posicao, cor, OndaImpacto.Estilo.ANEL, SEGUNDA_DIAMETRO, FINTA_DURACAO)
@@ -138,9 +140,9 @@ func jogada(tipo: StringName, posicao: Vector3, forca: float, qualidade: float, 
 		&"bloqueio_quebrado":
 			_onda(posicao, CLARO, OndaImpacto.Estilo.RAIOS, QUEBRADO_DIAMETRO, QUEBRADO_DURACAO)
 			_onda(posicao, cor, OndaImpacto.Estilo.ANEL, QUEBRADO_DIAMETRO * 1.2, QUEBRADO_DURACAO * 1.2)
-			_estilhaco.disparar(posicao)
+			if visuais: _estilhaco.disparar(posicao)
 			_texto("BLOQUEIO QUEBRADO!", posicao, cor)
-			if flash_tela != null:
+			if flash_tela != null and visuais:
 				flash_tela.disparar(FlashTela.ALFA_QUEBRADO)
 			if tremor != null:
 				tremor.adicionar(TremorCamera.TRAUMA_BLOQUEIO)
@@ -163,11 +165,11 @@ func jogada(tipo: StringName, posicao: Vector3, forca: float, qualidade: float, 
 func ponto(centro_quadra: Vector3, nosso: bool) -> void:
 	var alvo := centro_quadra + Vector3(0.0, PONTO_ALTURA, 0.0)
 	if nosso:
-		_confete_nosso.disparar(alvo)
-		if flash_tela != null:
+		if visuais: _confete_nosso.disparar(alvo)
+		if flash_tela != null and visuais:
 			flash_tela.disparar(FlashTela.ALFA_PONTO)
 	else:
-		_confete_deles.disparar(alvo)
+		if visuais: _confete_deles.disparar(alvo)
 
 
 func esconder_tudo() -> void:
@@ -182,6 +184,8 @@ func esconder_tudo() -> void:
 # ------------------------------------------------------------- internos
 func _onda(p: Vector3, cor: Color, estilo: OndaImpacto.Estilo, diametro: float, duracao: float,
 		alfa := 0.9) -> void:
+	if not visuais:
+		return
 	var o := _ondas[_vez_onda]
 	_vez_onda = (_vez_onda + 1) % _ondas.size()
 	o.disparar(p, cor, estilo, diametro, duracao, alfa)

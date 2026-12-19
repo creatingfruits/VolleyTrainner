@@ -98,9 +98,31 @@ var _tempo_msg := 0.0
 ## Tempo real (s) que ainda falta da pausa de impacto (cortada forte / bloqueio de ponto).
 var _pausa_impacto := 0.0
 var _camada: CanvasLayer
+## Pausa e configurações (abrem por cima do jogo congelado).
+var _tela_pausa: TelaPausa
+var _tela_config: TelaConfiguracoes
+var _tela_como_jogar: TelaComoJogar
+var _botao_pausa: Button
+var _partida_acabou := false
+## Valores de fábrica que as preferências multiplicam.
+var _sensibilidade_base := 0.0
+var _tamanho_botoes_base := 1.0
+## Posição e tamanho do botão de pausa (canto superior direito, px).
+const MARGEM_PAUSA := Vector2(16, 12)
+const TAMANHO_PAUSA := Vector2(76, 64)
+## Vibração nas batidas fortes (ms) e até que distância do jogador (m) ela vale.
+const VIBRACAO_MS := 45
+const DIST_VIBRACAO_M := 6.0
 
 
 func _ready() -> void:
+	# As preferências salvas valem também quando a cena abre direto (testes, captura).
+	Sessao.carregar_preferencias()
+	grafico = grafico.duplicate()
+	grafico.fator_resolucao = Sessao.fator_resolucao()
+	controles_cfg = controles_cfg.duplicate()
+	_sensibilidade_base = controles_cfg.sensibilidade
+	_tamanho_botoes_base = controles_cfg.tamanho_botoes
 	pipeline = PipelinePixel.new(grafico)
 	add_child(pipeline)
 	var mundo := pipeline.raiz_mundo()
@@ -146,8 +168,126 @@ func _ready() -> void:
 	feedback = FeedbackJogo.new()
 	add_child(feedback)
 	feedback.configurar(modo, jogador, bola, quadra, pipeline, mundo, _camada)
+	_aplicar_preferencias()
+	get_tree().paused = false
 	_mostrar("Você é o %s — bom jogo!" % modo.nome_papel_jogador().to_lower(), 3.0)
 	modo.iniciar()
+
+
+## Aplica as configurações do jogador (no início e na hora, quando mudam na tela de configurações).
+func _aplicar_preferencias(_chave := "") -> void:
+	controles_cfg.sensibilidade = _sensibilidade_base * Sessao.sensibilidade
+	controles_cfg.inverter_y = Sessao.inverter_y
+	controles_cfg.tamanho_botoes = _tamanho_botoes_base * Sessao.tamanho_botoes
+	controles.queue_redraw()
+	AtletaJogador.fator_balanco = Sessao.balanco_camera
+	if grafico.fator_resolucao != Sessao.fator_resolucao():
+		grafico.fator_resolucao = Sessao.fator_resolucao()
+		pipeline.aplicar_grafico()
+	_rotulo_fps.visible = Sessao.mostrar_fps or grafico.mostrar_fps
+	feedback.efeitos.visuais = Sessao.efeitos_visuais
+	if som != null:
+		som.definir_volume_geral(Sessao.volume_geral)
+		som.definir_volume_efeitos(Sessao.volume_efeitos)
+		som.definir_volume_voz(Sessao.volume_voz)
+		som.definir_volume_ambiente(Sessao.volume_ambiente)
+
+
+# ---------------- Pausa ----------------
+
+func pausado() -> bool:
+	return _tela_pausa != null
+
+
+func pausar() -> void:
+	if pausado() or _partida_acabou:
+		return
+	controles.soltar_tudo()
+	Engine.time_scale = 1.0
+	_pausa_impacto = 0.0
+	get_tree().paused = true
+	_tela_pausa = TelaPausa.new()
+	var p := modo.placar
+	_tela_pausa.subtitulo = "Set %d · %d x %d" % [p.set_atual,
+		p.pontos_de(jogador.lado), p.pontos_de(-jogador.lado)]
+	_tela_pausa.continuar.connect(continuar)
+	_tela_pausa.configuracoes.connect(_abrir_configuracoes)
+	_tela_pausa.como_jogar.connect(_abrir_como_jogar)
+	_tela_pausa.reiniciar.connect(func():
+		get_tree().paused = false
+		get_tree().reload_current_scene())
+	_tela_pausa.menu.connect(func():
+		get_tree().paused = false
+		get_tree().change_scene_to_file("res://scenes/main.tscn"))
+	_camada.add_child(_tela_pausa)
+	_botao_pausa.visible = false
+
+
+func continuar() -> void:
+	if not pausado():
+		return
+	_fechar_sobrepostas()
+	_tela_pausa.queue_free()
+	_tela_pausa = null
+	_botao_pausa.visible = true
+	get_tree().paused = false
+	_ultimo_tick_us = 0
+
+
+func _abrir_configuracoes() -> void:
+	_tela_config = TelaConfiguracoes.new()
+	_tela_config.mudou.connect(_aplicar_preferencias)
+	_tela_config.fechar.connect(_fechar_sobrepostas)
+	_camada.add_child(_tela_config)
+
+
+func _abrir_como_jogar() -> void:
+	_tela_como_jogar = TelaComoJogar.new()
+	_tela_como_jogar.process_mode = Node.PROCESS_MODE_ALWAYS
+	_tela_como_jogar.fechar.connect(_fechar_sobrepostas)
+	_camada.add_child(_tela_como_jogar)
+
+
+## Fecha configurações/como jogar (volta para a tela de pausa). Diz se havia alguma aberta.
+func _fechar_sobrepostas() -> bool:
+	var havia := false
+	if is_instance_valid(_tela_config):
+		Sessao.salvar_preferencias()
+		_tela_config.queue_free()
+		havia = true
+	if is_instance_valid(_tela_como_jogar):
+		_tela_como_jogar.queue_free()
+		havia = true
+	_tela_config = null
+	_tela_como_jogar = null
+	return havia
+
+
+## Voltar (botão do Android ou Esc): fecha a tela de cima, retoma, ou pausa.
+func voltar() -> void:
+	if _fechar_sobrepostas():
+		return
+	if pausado():
+		continuar()
+	else:
+		pausar()
+
+
+func _unhandled_input(evento: InputEvent) -> void:
+	if evento.is_action_pressed("ui_cancel") or (evento is InputEventKey and evento.pressed \
+			and not evento.echo and evento.keycode == KEY_P):
+		get_viewport().set_input_as_handled()
+		voltar()
+
+
+func _notification(o: int) -> void:
+	match o:
+		NOTIFICATION_WM_GO_BACK_REQUEST:
+			voltar()
+		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED:
+			# Saiu do app (ligação, outra tela): pausa sozinho.
+			if is_inside_tree() and not Sessao.autojogo and modo != null:
+				pausar()
 
 
 func _aparencia_jogador() -> AparenciaAtleta:
@@ -188,8 +328,15 @@ func _criar_interface() -> void:
 	_camada.add_child(_barra)
 	_rotulo_fps = _rotulo(16, Color(0.8, 0.85, 1.0))
 	_rotulo_fps.position = Vector2(12, 10)
-	_rotulo_fps.visible = grafico.mostrar_fps or OS.is_debug_build()
+	_rotulo_fps.visible = grafico.mostrar_fps
 	_camada.add_child(_rotulo_fps)
+	_botao_pausa = TemaUI.botao("II", 30)
+	_botao_pausa.focus_mode = Control.FOCUS_NONE
+	_botao_pausa.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_botao_pausa.size = TAMANHO_PAUSA
+	_botao_pausa.position = Vector2(-TAMANHO_PAUSA.x - MARGEM_PAUSA.x, MARGEM_PAUSA.y)
+	_botao_pausa.pressed.connect(pausar)
+	_camada.add_child(_botao_pausa)
 
 
 func _rotulo(tam: int, cor: Color) -> Label:
@@ -360,9 +507,13 @@ func _ao_saltar(_impulso: float) -> void:
 
 ## Pausa de impacto nas batidas mais fortes (não vale no autojogo, que acelera o tempo).
 func _ao_jogada_especial(tipo: StringName, _a: Atleta, _p: Vector3) -> void:
-	if Sessao.autojogo or controles_cfg.pausa_impacto_s <= 0.0:
+	if Sessao.autojogo:
 		return
-	if tipo == &"cortada_forte" or tipo == &"bloqueio_ponto":
+	if not (tipo == &"cortada_forte" or tipo == &"bloqueio_ponto" or tipo == &"bloqueio_quebrado"):
+		return
+	if Sessao.vibracao and _a != null and _a.posicao_fisica().distance_to(jogador.posicao_fisica()) < DIST_VIBRACAO_M:
+		Input.vibrate_handheld(VIBRACAO_MS)
+	if Sessao.tremor_camera and controles_cfg.pausa_impacto_s > 0.0 and tipo != &"bloqueio_quebrado":
 		_pausa_impacto = controles_cfg.pausa_impacto_s
 
 
@@ -714,6 +865,8 @@ func _atualizar_camera_lenta() -> void:
 		return
 	var armada := modo.acao_armada_jogador
 	var alvo := 1.0
+	if not Sessao.camera_lenta:
+		armada = Atleta.Acao.NENHUMA
 	if armada == Atleta.Acao.ATAQUE:
 		alvo = controles_cfg.camera_lenta
 	elif (armada == Atleta.Acao.TOQUE or armada == Atleta.Acao.MANCHETE) and bola.ativa:
@@ -766,6 +919,8 @@ func _acao_sugerida() -> StringName:
 
 
 func _mostrar_resumo(r: Dictionary) -> void:
+	_partida_acabou = true
+	_botao_pausa.visible = false
 	var venceu: bool = r["vencedor"] == Modo4x4.LADO_JOGADOR
 	var est := modo.estatisticas
 	var id: int = jogador.id_jogador

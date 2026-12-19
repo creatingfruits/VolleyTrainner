@@ -35,6 +35,9 @@ func _ready() -> void:
 	# Garante os dois sinalizadores mesmo se a cena for aberta direto (testes, atalho).
 	Sessao.modo_assistir = true
 	Sessao.autojogo = true
+	Sessao.carregar_preferencias()
+	grafico = grafico.duplicate()
+	grafico.fator_resolucao = Sessao.fator_resolucao()
 	pipeline = PipelinePixel.new(grafico)
 	add_child(pipeline)
 	var mundo := pipeline.raiz_mundo()
@@ -63,6 +66,10 @@ func _ready() -> void:
 	som = SomJogo.new()
 	mundo.add_child(som)
 	som.definir_ouvinte(camera)
+	som.definir_volume_geral(Sessao.volume_geral)
+	som.definir_volume_efeitos(Sessao.volume_efeitos)
+	som.definir_volume_voz(Sessao.volume_voz)
+	som.definir_volume_ambiente(Sessao.volume_ambiente)
 	som.iniciar_ambiente()
 
 	modo = Modo4x4.new()

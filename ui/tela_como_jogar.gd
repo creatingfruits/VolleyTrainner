@@ -335,7 +335,9 @@ func _input(evento: InputEvent) -> void:
 		match evento.keycode:
 			KEY_RIGHT: proxima()
 			KEY_LEFT: anterior()
-			KEY_ESCAPE: fechar_tela()
+			KEY_ESCAPE:
+				get_viewport().set_input_as_handled()
+				fechar_tela()
 
 
 ## Arrasto para a esquerda = próxima página; para a direita = anterior.

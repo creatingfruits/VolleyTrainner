@@ -126,3 +126,7 @@ func test_nao_sugere_levantar_a_propria_recepcao() -> void:
 
 func test_saque_do_jogador_passa_a_rede() -> void:
 	_conferir("test_saque_do_jogador_passa_a_rede")
+
+
+func test_pausa_e_configuracoes() -> void:
+	_conferir("test_pausa_e_configuracoes")

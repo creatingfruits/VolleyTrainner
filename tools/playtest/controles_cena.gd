@@ -656,3 +656,40 @@ func test_saque_do_jogador_passa_a_rede() -> void:
 	verificar(passou, "o saque passou a rede (tipo %d, bola em %s, mira %s)" % [modo.tipo_saque_jogador,
 		modo.bola.fisica.posicao, jog.ponto_mirado(modo.quadra)])
 	_desmontar()
+
+
+## Pausa: congela a partida, solta os botões segurados, volta com CONTINUAR; configurações
+## mudadas na pausa valem na hora (sensibilidade, tamanho dos botões, câmera lenta).
+func test_pausa_e_configuracoes() -> void:
+	_montar(ContextoJogo.Papel.PONTA_ESQUERDA)
+	cena._ao_botao(&"acao")
+	verificar(cena._id_acao_ativa != &"", "botão de ação segurado antes da pausa")
+	cena.pausar()
+	verificar(cena.pausado(), "pausou")
+	verificar(paused, "a árvore ficou pausada")
+	verificar_igual(Engine.time_scale, 1.0, "pausar zera a câmera lenta")
+	cena.controles._dedos_botao[0] = &"acao"
+	cena.controles.soltar_tudo()
+	verificar_igual(cena._id_acao_ativa, &"", "pausar solta o botão de ação")
+	cena._abrir_configuracoes()
+	var tela: TelaConfiguracoes = cena._tela_config
+	verificar(tela != null and tela.process_mode == Node.PROCESS_MODE_ALWAYS, "configurações abrem na pausa")
+	var base: float = cena._sensibilidade_base
+	Sessao.definir("sensibilidade", 2.0)
+	Sessao.definir("tamanho_botoes", 1.2)
+	tela.mudou.emit("sensibilidade")
+	verificar_perto(cena.controles_cfg.sensibilidade, base * 2.0, 0.0001, "sensibilidade vale na hora")
+	verificar_perto(cena.controles.controles.tamanho_botoes, 1.2, 0.0001, "botões maiores na hora")
+	cena.voltar()
+	verificar(not is_instance_valid(cena._tela_config) or cena._tela_config == null, "voltar fecha as configurações")
+	verificar(cena.pausado(), "...e continua na pausa")
+	cena.voltar()
+	verificar(not cena.pausado() and not paused, "voltar de novo retoma o jogo")
+	# Câmera lenta desligada: a cortada armada não deixa o tempo lento.
+	Sessao.definir("camera_lenta", false)
+	modo.acao_armada_jogador = Atleta.Acao.ATAQUE
+	_passo(30)
+	verificar_igual(Engine.time_scale, 1.0, "sem câmera lenta nas configurações")
+	modo.acao_armada_jogador = Atleta.Acao.NENHUMA
+	Sessao.restaurar_padrao()
+	_desmontar()

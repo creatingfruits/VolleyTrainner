@@ -196,7 +196,7 @@ func _ao_contato(a: Atleta, acao: Atleta.Acao, qualidade: float) -> void:
 	else:
 		_rastro.desativar()
 	var forte := acao == Atleta.Acao.ATAQUE or acao == Atleta.Acao.BLOQUEIO or acao == Atleta.Acao.SAQUE_BATER
-	if forte and v >= VEL_CLARAO:
+	if forte and v >= VEL_CLARAO and Sessao.efeitos_visuais:
 		_clarao.disparar(bola.fisica.posicao, clampf(qualidade, 0.3, 1.0))
 	# Cortada que não é forte nem finta ganha o tapa "fraco" (variação por força do golpe).
 	if acao == Atleta.Acao.ATAQUE and v < Modo4x4.VEL_CORTADA_FORTE_MS and modo.som != null \
@@ -225,8 +225,11 @@ func _ao_jogada(tipo: StringName, a: Atleta, posicao: Vector3) -> void:
 func atualizar(dt_real: float, delta: float, ajudas: bool) -> void:
 	_ajudas = ajudas
 	_ponto_bola.global_position = bola.fisica.posicao
-	pipeline.tremor_deslocamento = _tremor.deslocamento(dt_real)
-	pipeline.tremor_rotacao = _tremor.rotacao(dt_real)
+	var desl := _tremor.deslocamento(dt_real)
+	var rot := _tremor.rotacao(dt_real)
+	# Tremor desligado nas configurações: a câmera fica firme.
+	pipeline.tremor_deslocamento = desl if Sessao.tremor_camera else Vector3.ZERO
+	pipeline.tremor_rotacao = rot if Sessao.tremor_camera else Vector3.ZERO
 	_atualizar_chamadas()
 	if ajudas:
 		_atualizar_anel_tempo(delta)
