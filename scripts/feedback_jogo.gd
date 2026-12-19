@@ -90,6 +90,8 @@ func configurar(m: Modo4x4, j: AtletaJogador, b: Bola, q: ConfigQuadra, p: Pipel
 		a.add_child(balao)
 		_baloes[a] = balao
 	modo.contato_feito.connect(_ao_contato)
+	if modo.vozes != null:
+		modo.vozes.falou.connect(_ao_falar)
 	modo.ponto_marcado.connect(_ao_ponto)
 	modo.jogada_especial.connect(_ao_jogada)
 	modo.placar_mudou.connect(func(_t): atualizar_placar())
@@ -177,8 +179,16 @@ func _na_linha(p: Vector3) -> bool:
 	return minf(dx, dz) < MARGEM_LINHA
 
 
-## Um bot do time que marcou fala "BOA!".
+## Balão com a frase que o jogador gritou (vozes da ElevenLabs).
+func _ao_falar(a: Atleta, texto: String) -> void:
+	if _baloes.has(a):
+		_baloes[a].falar(texto)
+
+
+## Um bot do time que marcou fala "BOA!" (sem vozes; com vozes o balão vem da fala).
 func _comemorar(vencedor: int) -> void:
+	if modo.vozes != null:
+		return
 	for a in modo.contexto.atletas_do_lado(vencedor):
 		if _baloes.has(a):
 			_baloes[a].falar("BOA!")
@@ -241,7 +251,7 @@ func atualizar(dt_real: float, delta: float, ajudas: bool) -> void:
 
 func _atualizar_chamadas() -> void:
 	var quem: Atleta = modo.contexto.chamada
-	if quem != null and quem != _chamada_anterior and _baloes.has(quem):
+	if modo.vozes == null and quem != null and quem != _chamada_anterior and _baloes.has(quem):
 		_baloes[quem].falar("MINHA!")
 	_chamada_anterior = quem
 

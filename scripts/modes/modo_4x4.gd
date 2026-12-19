@@ -121,6 +121,10 @@ var _chamada_anterior: Atleta
 var _passos_acumulados := {}  # Atleta -> metros andados desde o último passo
 
 
+## Falas dos jogadores (só quando há som).
+var vozes: VozesJogadas
+
+
 func configurar(mundo: Node, cfg_quadra: ConfigQuadra, cfg_bola: ConfigBola, jogador_atleta: AtletaJogador,
 		a_bola: Bola) -> void:
 	_mundo = mundo
@@ -143,6 +147,8 @@ func configurar(mundo: Node, cfg_quadra: ConfigQuadra, cfg_bola: ConfigBola, jog
 	contexto.fisica = bola.fisica
 	_criar_times()
 	_conectar_sons_atletas()
+	if som != null:
+		vozes = VozesJogadas.new(self, som)
 	registro = RegistroEstatisticas.new(estatisticas, contexto, formacao, jogador, cerebros)
 	for a in contexto.atletas:
 		a.saltou.connect(func(_i): registro.ao_salto(a))
@@ -460,7 +466,9 @@ func pedir_bola_jogador() -> bool:
 		return false
 	if contexto.pedido_bola != jogador:
 		contexto.pedir_bola(jogador)
-		if som != null:
+		if vozes != null:
+			vozes.falar(&"bola" if vozes.rng.randf() < 0.6 else &"aqui", jogador, true)
+		elif som != null:
 			som.tocar(SomJogo.CHAMADA_MINHA_M, jogador.posicao_fisica() + Vector3(0, jogador.config.altura, 0), 0.8)
 	else:
 		contexto.t_pedido = contexto.tempo
@@ -999,7 +1007,9 @@ func _sons_do_passo() -> void:
 			som.tocar(SomJogo.PASSOS, a.posicao_fisica(), i)
 		_passos_acumulados[a] = andado
 	var chamada: Atleta = contexto.chamada
-	if chamada != null and chamada != _chamada_anterior:
+	if vozes != null:
+		vozes.atualizar()  # "MINHA!", "FORA!" e as outras falas dos jogadores
+	elif chamada != null and chamada != _chamada_anterior:
 		som.tocar(SomJogo.CHAMADA_MINHA_M, chamada.posicao_fisica() + Vector3(0, chamada.config.altura, 0), 1.0)
 	_chamada_anterior = chamada
 

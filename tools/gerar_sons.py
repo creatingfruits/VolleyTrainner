@@ -4,7 +4,7 @@
 Uso:  python3 tools/gerar_sons.py            -> escreve assets/sons/*.wav
       python3 tools/gerar_sons.py --analise  -> também imprime duração, pico, RMS e centroide
 
-Saída: WAV 16 bits mono 44,1 kHz. Para caber no orçamento (~1,5 MB), sons sem agudos (voz, queda,
+Saída: WAV 16 bits mono 44,1 kHz. Para caber no orçamento (~3 MB), sons sem agudos (voz, queda,
 ponto perdido) saem em 22,05 kHz e o ambiente em 16 kHz — o Godot converte na hora de tocar.
 Determinístico: cada arquivo usa uma semente fixa derivada do nome.
 Licença dos sons gerados: CC0 (domínio público). Requer numpy e scipy.
@@ -98,6 +98,37 @@ def modos(t, r, lista):
         f *= 1 + r.uniform(-0.04, 0.04)
         s += amp * np.sin(2 * np.pi * f * t + r.uniform(0, 6.28)) * np.exp(-t / tau)
     return s
+
+
+def espaco(x, r, molhado, taxa=TAXA):
+    """Quadra ao ar livre entre prédios: ecos curtos das paredes (slap) + cauda difusa curta.
+    'molhado' 0–1 = quanto do som refletido entra. Deixa o contato com 'lugar' em vez de seco."""
+    n_cauda = int(0.38 * taxa)
+    y = np.concatenate([x, np.zeros(n_cauda)])
+    ecos = np.zeros_like(y)
+    for seg, ganho in ((0.021, 0.42), (0.037, 0.3), (0.058, 0.22), (0.083, 0.14)):
+        ecos += ganho * atraso(y, seg + r.uniform(-0.002, 0.002), taxa)
+    ecos = filtro(ecos, "lowpass", 4200, taxa=taxa)
+    t = tempo(0.36, taxa)
+    ir = r.standard_normal(len(t)) * np.exp(-t / 0.085) * np.clip(t / 0.006, 0, 1)
+    ir = filtro(ir, "lowpass", 5200, taxa=taxa)
+    ir /= np.sqrt(np.sum(ir ** 2)) + 1e-9
+    cauda = signal.fftconvolve(y, ir)[: len(y)]
+    return y + molhado * (0.6 * ecos + 0.55 * cauda)
+
+
+def chiado_ar(r, dur, f0, f1, taxa=TAXA):
+    """'Fffff' da bola cortando o ar logo depois de uma batida forte (passa rápido pelo ouvido)."""
+    t = tempo(dur, taxa)
+    x = ruido(len(t), r)
+    # Filtro que varre de f0 a f1 (efeito de passagem), em blocos curtos.
+    saida = np.zeros_like(x)
+    bloco = 512
+    for i in range(0, len(x), bloco):
+        f = f0 + (f1 - f0) * (i / len(x))
+        saida[i:i + bloco] = filtro(x[i:i + bloco + 64], "bandpass", [f * 0.7, f * 1.4], taxa=taxa)[: len(x[i:i + bloco])]
+    env = np.sin(np.pi * np.clip(t / dur, 0, 1)) ** 2
+    return saida * env
 
 
 # ------------------------------------------------------------------- contatos
@@ -399,7 +430,8 @@ def ataque_forte(r):
     t = tempo(0.4)
     crack = filtro(ruido(len(t), r), "highpass", 2500) * env_exp(t, 0.003, 0.0002)
     sub = seno_varredura(t, 120, 55, 0.03) * env_exp(t, 0.09, 0.002)
-    return normalizar(x + 0.6 * crack + 0.6 * sub, 1.0)
+    ar = atraso(chiado_ar(r, 0.28, 2400, 900), 0.03)
+    return normalizar(x + 0.6 * crack + 0.6 * sub + 0.22 * np.pad(ar, (0, len(x) - len(ar)))[: len(x)], 1.0)
 
 
 def ataque_fraco(r):
@@ -540,9 +572,9 @@ MEIA_TAXA = {"chamada_minha_m", "chamada_minha_f", "peixinho_queda", "ponto_perd
 
 # evento -> (função, quantidade de variações)
 CATALOGO = {
-    "manchete": (manchete, 4),
-    "toque": (toque, 4),
-    "ataque": (ataque, 4),
+    "manchete": (manchete, 6),
+    "toque": (toque, 6),
+    "ataque": (ataque, 6),
     "saque_flutuante": (saque_flutuante, 3),
     "saque_por_baixo": (saque_por_baixo, 3),
     "quique_concreto": (quique_concreto, 4),
@@ -562,7 +594,7 @@ CATALOGO = {
     "ambiente": (ambiente, 1),
     # Jogadas especiais (camadas extras por cima do som base do contato).
     "finta": (finta, 3),
-    "ataque_forte": (ataque_forte, 3),
+    "ataque_forte": (ataque_forte, 5),
     "ataque_fraco": (ataque_fraco, 3),
     "bloqueio_paredao": (bloqueio_paredao, 3),
     "bloqueio_toque": (bloqueio_toque, 3),
@@ -574,6 +606,15 @@ CATALOGO = {
     "torcida_ponto_nosso": (torcida_ponto_nosso, 2),
     "torcida_ponto_deles": (torcida_ponto_deles, 2),
     "torcida_swell": (torcida_swell, 2),
+}
+
+
+## Contatos e quiques com o "lugar" da quadra (eco curto dos prédios): evento -> molhado.
+COM_ESPACO = {
+    "manchete": 0.22, "toque": 0.18, "ataque": 0.3, "saque_flutuante": 0.28, "saque_por_baixo": 0.22,
+    "bloqueio": 0.28, "quique_concreto": 0.3, "ataque_forte": 0.38, "ataque_fraco": 0.25,
+    "bloqueio_paredao": 0.35, "bloqueio_toque": 0.25, "bloqueio_quebrado": 0.32, "peixinho_queda": 0.2,
+    "apito_curto": 0.3, "apito_longo": 0.3,
 }
 
 
@@ -622,6 +663,9 @@ def main():
             r = rng_para(nome)
             res = func(r)
             x, taxa = res if isinstance(res, tuple) else (res, TAXA)
+            if evento in COM_ESPACO:
+                pico = np.max(np.abs(x))
+                x = normalizar(espaco(x, r, COM_ESPACO[evento]), pico)
             if evento != "ambiente":
                 x = aparar(bordas(x))
             if evento in MEIA_TAXA:

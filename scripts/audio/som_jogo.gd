@@ -173,6 +173,22 @@ func tocar(evento: StringName, posicao: Vector3, intensidade := 1.0, pitch_extra
 	return p
 
 
+## Toca um arquivo qualquer (ex.: frase de jogador) na posição dada, com o volume da categoria.
+func tocar_stream(stream: AudioStream, posicao: Vector3, intensidade := 1.0, pitch := 1.0,
+		categoria: StringName = EFEITOS) -> AudioStreamPlayer3D:
+	_garantir()
+	if stream == null or not is_inside_tree():
+		return null
+	var p := _pegar_3d()
+	p.stream = stream
+	p.global_position = posicao
+	p.pitch_scale = pitch
+	var lin: float = _volumes.get(categoria, 1.0) * volume_geral
+	p.volume_db = -faixa_intensidade_db * (1.0 - clampf(intensidade, 0.0, 1.0)) + _linear_db(lin)
+	p.play()
+	return p
+
+
 ## Toca sem posição (interface, apito do árbitro "na cabeça", ponto).
 func tocar_2d(evento: StringName, intensidade := 1.0, pitch_extra := 1.0) -> AudioStreamPlayer:
 	_garantir()

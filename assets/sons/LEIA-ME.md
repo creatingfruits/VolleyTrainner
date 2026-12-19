@@ -12,3 +12,5 @@ Todos os arquivos `.wav` desta pasta são **gerados por síntese** pelo script `
 - A voz "MINHA!" é síntese por formantes (sem gravação de pessoa real).
 
 - Jogadas especiais (finta, ataque_forte/fraco, bloqueio_paredao/toque/quebrado, levantamento, segunda, recepcao_boa/ruim, torcida_*) tocam por cima do som base; ligadas por `FeedbackJogo` ao sinal `Modo4x4.jogada_especial`.
+- Contatos e quiques têm o "lugar" da quadra (ecos curtos dos prédios + cauda curta, `espaco()`), e a
+  cortada forte ganha o chiado da bola cortando o ar (`chiado_ar()`).

@@ -130,3 +130,7 @@ func test_saque_do_jogador_passa_a_rede() -> void:
 
 func test_pausa_e_configuracoes() -> void:
 	_conferir("test_pausa_e_configuracoes")
+
+
+func test_vozes_numa_partida() -> void:
+	_conferir("test_vozes_numa_partida")

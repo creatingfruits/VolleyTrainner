@@ -693,3 +693,31 @@ func test_pausa_e_configuracoes() -> void:
 	modo.acao_armada_jogador = Atleta.Acao.NENHUMA
 	Sessao.restaurar_padrao()
 	_desmontar()
+
+
+## Vozes: numa partida só de bots, os jogadores gritam várias frases diferentes (chamada,
+## reações ao ponto...), sempre com áudio e respeitando o intervalo entre falas.
+func test_vozes_numa_partida() -> void:
+	Sessao.autojogo = true
+	cena = load("res://scenes/jogo.tscn").instantiate()
+	root.add_child(cena)
+	modo = cena.modo
+	jog = cena.jogador
+	var v: VozesJogadas = modo.vozes
+	verificar(v != null, "o jogo tem vozes")
+	verificar_igual(v.quantidade_frases(), VozesJogadas.FRASES.size() * 3, "18 frases × 3 vozes carregadas")
+	var baloes := [0]
+	v.falou.connect(func(_a, _t): baloes[0] += 1)
+	for i in 120 * 90:  # 90 s de jogo
+		cena._ultimo_tick_us = Time.get_ticks_usec() - int(1e6 * DT)
+		cena._process(DT)
+		jog._process(DT)
+		modo._physics_process(DT)
+	var frases := {}
+	for item in v.historico:
+		frases[item[1]] = true
+	verificar(frases.has(&"minha"), "alguém chamou MINHA! (%s)" % [frases.keys()])
+	verificar(frases.size() >= 4, "pelo menos 4 frases diferentes (%s)" % [frases.keys()])
+	verificar_igual(baloes[0], v.historico.size(), "cada fala mostra um balão")
+	Sessao.autojogo = false
+	_desmontar()
