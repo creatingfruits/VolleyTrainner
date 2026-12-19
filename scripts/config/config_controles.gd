@@ -80,6 +80,13 @@ extends Resource
 ## 'dist_lev_rapida_m' é rápida, a partir de 'dist_lev_alta_m' é alta (no meio, interpola).
 @export var dist_lev_rapida_m := 1.8
 @export var dist_lev_alta_m := 6.0
+## O ápice sobe até dar tempo do atacante mais perto chegar: altura do contato do ataque (m),
+## distância que a passada cobre sem correr antes (m), tempo de carga+salto (s) e quanto o ápice
+## pode passar da opção "alta" (m).
+@export var altura_ataque_ref_m := 2.9
+@export var alcance_passada_m := 0.8
+@export var tempo_salto_ataque_s := 0.95
+@export var apice_extra_max_m := 1.4
 ## Olhando para baixo, o ponto do chão olhado vira o alvo se estiver a menos disto (m) da quadra.
 @export var margem_alvo_livre_m := 0.8
 

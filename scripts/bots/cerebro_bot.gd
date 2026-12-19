@@ -221,8 +221,9 @@ func notificar_contato(quem: Atleta, _acao_contato: Atleta.Acao, _qualidade: flo
 	_t_ultimo_contato = _relogio
 	if quem == atleta:
 		reacao = 0.05
-	elif _cobrindo and quem.lado != atleta.lado and _acao_contato == Atleta.Acao.BLOQUEIO:
-		reacao *= cfg.fator_reacao_cobertura  # quem cobre já espera a bola voltar do bloqueio
+	elif _acao_contato == Atleta.Acao.BLOQUEIO and (_cobrindo or quem.lado == atleta.lado):
+		# Quem cobre o ataque e quem defende atrás do próprio bloqueio já esperam a bola espirrar.
+		reacao *= cfg.fator_reacao_cobertura
 	elif quem.lado == atleta.lado and contexto.toques_lado == 2:
 		reacao *= cfg.antecipacao_ataque  # atacante já espera o levantamento do próprio time
 	_replanejar_em = _relogio + reacao
@@ -294,7 +295,10 @@ func _bola_vem_para_mim(k: int) -> bool:
 	_pref = leitura.pos[_i_ref]
 	_t_disponivel = leitura.tempo(_i_ref) - _relogio
 	_setup_erro(_t_disponivel)
-	if k == 1 and leitura.caiu:
+	# Bola que tocou no NOSSO bloqueio: se cair fora é ponto deles, então vai nela mesmo assim.
+	var tocou_nosso_bloqueio := contexto.tipo_ultimo_toque == Atleta.Acao.BLOQUEIO \
+		and contexto.ultimo_toque != null and contexto.ultimo_toque.lado == atleta.lado
+	if k == 1 and leitura.caiu and not tocou_nosso_bloqueio:
 		var queda := leitura.ponto_queda() + _erro_vetor
 		if not contexto.quadra.ponto_dentro(queda, -cfg.margem_bola_fora):
 			return false  # vai cair fora: deixa

@@ -193,6 +193,7 @@ func _criar_times() -> void:
 func _criar_bot(lado: int, papel: int, id: int) -> Atleta:
 	var a := Atleta.new()
 	a.config = _config_bot_atleta(papel, id)
+	a.alcance_extra_ataque = config_bot.alcance_extra_ataque_bot
 	_mundo.add_child(a)
 	var corpo := CorpoAtleta.new()
 	a.add_child(corpo)
@@ -452,7 +453,34 @@ func apice_levantamento(de: Vector3, para: Vector3) -> float:
 		return apices[clampi(altura_levantamento, 0, apices.size() - 1)]
 	var d := Vector2(para.x - de.x, para.z - de.z).length()
 	var u := clampf((d - ctl.dist_lev_rapida_m) / maxf(ctl.dist_lev_alta_m - ctl.dist_lev_rapida_m, 0.1), 0.0, 1.0)
-	return lerpf(apices[0], apices[apices.size() - 1], u)
+	var ap := lerpf(apices[0], apices[apices.size() - 1], u)
+	# A bola tem que dar tempo do atacante mais perto chegar no ponto e saltar: um levantamento
+	# curto para o meio, com os atacantes nas pontas, precisa subir mais.
+	var t_atacante := _tempo_atacante_chegar(para)
+	if t_atacante < INF:
+		var g := config_bola.gravidade
+		var h_ataque := ctl.altura_ataque_ref_m
+		while ap < apices[apices.size() - 1] + ctl.apice_extra_max_m:
+			var t_voo := sqrt(2.0 * maxf(ap - de.y, 0.0) / g) + sqrt(2.0 * maxf(ap - h_ataque, 0.0) / g)
+			if t_voo >= t_atacante:
+				break
+			ap += 0.1
+	return ap
+
+
+## Tempo (s) para o companheiro mais perto (não o jogador) chegar no ponto e saltar para atacar.
+func _tempo_atacante_chegar(p: Vector3) -> float:
+	var melhor := INF
+	for a in contexto.atletas_do_lado(jogador.lado):
+		if a == jogador or contexto.papel(a) == ContextoJogo.Papel.LIBERO:
+			continue
+		var d := maxf(Vector2(p.x - a.posicao_fisica().x, p.z - a.posicao_fisica().z).length() \
+			- jogador.controles.alcance_passada_m, 0.0)
+		var v := a.config.vel_max_frente
+		var d_acel := v * v / (2.0 * a.config.aceleracao)
+		var t := sqrt(2.0 * d / a.config.aceleracao) if d < d_acel else v / a.config.aceleracao + (d - d_acel) / v
+		melhor = minf(melhor, t + jogador.controles.tempo_salto_ataque_s)
+	return melhor
 
 
 ## Bola de segunda / toque para o outro lado: trajetória baixa, logo acima da rede.
@@ -931,9 +959,9 @@ const ANGULO_FUNDO := 150.0
 const ANGULO_PASSAR := 50.0
 ## Posições dos alvos de levantamento (m): afastamento da lateral, distância da rede e fundo.
 const LEV_RECUO_LATERAL := 0.3
-const LEV_DIST_REDE := 0.6
+const LEV_DIST_REDE := 0.8
 const LEV_DIST_FUNDO := 3.2
-const LEV_DIST_FRENTE := 0.4
+const LEV_DIST_FRENTE := 0.9
 ## Olhando para o chão a mais disto (m) além da rede: o toque vira bola de segunda.
 const LEV_FOLGA_REDE_PASSAR := 0.5
 

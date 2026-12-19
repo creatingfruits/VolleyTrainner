@@ -203,6 +203,9 @@ enum PreferenciaBloqueio { SIMPLES, DUPLO, MISTO }
 @export_range(0.0, 1.0, 0.01) var angulo_passada_sinal := 0.9
 ## Distância das linhas (m) para os alvos de ataque (menor = mais arriscado).
 @export var margem_linhas_ataque := 0.8
+## Alcance extra (m) do braço no ataque dos bots (o jogador tem o dele em ConfigControles):
+## o braço ajusta um pouco no ar quando a decolagem sai fora do lugar.
+@export var alcance_extra_ataque_bot := 0.22
 ## Tempo (s) da pisada/carga do salto dos bots e fração da velocidade que sobra agachado
 ## (o humano usa os valores do atleta_jogador.tres).
 @export var tempo_carga_bot := 0.28
