@@ -375,6 +375,9 @@ func _humano_fora_da_jogada(h: Atleta) -> bool:
 
 ## O humano chamou "MINHA!" ou está correndo na direção da bola.
 func _humano_vai_na_bola(h: Atleta) -> bool:
+	# A bola já está chegando e ele não apertou nada: não vai pegar (o bot socorre).
+	if not contexto.humano_armado and leitura.tempo(_i_ref) - _relogio < cfg.prazo_humano_armar:
+		return false
 	if contexto.chamada == h:
 		return true
 	var d := Vector3(_pref.x - h.posicao_fisica().x, 0, _pref.z - h.posicao_fisica().z)

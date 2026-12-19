@@ -21,35 +21,34 @@ const TEXTO := {&"minha": "MINHA!", &"deixa": "DEIXA!", &"bola": "BOLA!", &"de_g
 const VOZ_POR_PAPEL := ["m1", "m2", "m1", "f1"]
 const TONS := [1.0, 0.96, 1.06, 1.02, 0.93, 1.04, 0.98, 1.08]
 ## Intervalos mínimos (s de jogo): por atleta e entre duas falas quaisquer.
-const INTERVALO_ATLETA := 0.9
-const INTERVALO_GERAL := 0.3
+const INTERVALO_ATLETA := 2.5
+const INTERVALO_GERAL := 1.2
 ## Altura da boca (fração da altura do atleta).
 const ALTURA_BOCA := 0.93
 ## Intensidade das falas (0–1) no SomJogo.
 const INTENSIDADE := 0.95
 
 # Quando falar (chances 0–1 e limites).
-const CHANCE_DEIXA := 0.35
+## "Minha!" dos bots só na bola que vem do adversário (saque/ataque), e nem sempre.
+const CHANCE_MINHA := 0.5
+const CHANCE_DEIXA := 0.2
 const ATRASO_DEIXA := 0.35
-const CHANCE_FINTA := 0.85
-const CHANCE_BLOQUEIO_DUPLO := 0.7
+const CHANCE_FINTA := 0.7
+const CHANCE_BLOQUEIO_DUPLO := 0.35
 const DIST_REDE_BLOQUEIO_M := 1.4
-const CHANCE_PEGA := 0.35
-const CHANCE_DE_GRACA := 0.8
+const CHANCE_DE_GRACA := 0.6
 ## Bola indo para o outro lado mais rápido que isto (m/s) depois de manchete/toque = bola de graça.
 const VEL_BOLA_DE_GRACA := 4.5
-const CHANCE_FORA := 0.85
+const CHANCE_FORA := 0.6
 const MARGEM_FORA_M := 0.35
 const ALTURA_MAX_FORA_M := 4.0
-const CHANCE_COBRE := 0.7
-const CHANCE_QUE_ISSO_CORPO := 0.6
-const CHANCE_LEVANTADOR := 0.4
-const CHANCE_EXPLORA := 0.45
-const QUALIDADE_RECEPCAO_RUIM := 0.35
+const CHANCE_COBRE := 0.5
+const CHANCE_QUE_ISSO_CORPO := 0.3
+const CHANCE_LEVANTADOR := 0.15
 const QUALIDADE_RECEPCAO_OTIMA := 0.85
-const CHANCE_RECEPCAO := 0.35
-const CHANCE_PONTO := 0.8
-const CHANCE_LAMENTO := 0.35
+const CHANCE_RECEPCAO := 0.2
+const CHANCE_PONTO := 0.45
+const CHANCE_LAMENTO := 0.2
 const MARGEM_LINHA_M := 0.25
 
 var modo: Modo4x4
@@ -121,10 +120,15 @@ func atualizar() -> void:
 			falar(item[1], item[2])
 	var quem: Atleta = c.chamada
 	if quem != null and quem != _chamada_anterior:
-		falar(&"minha", quem, true)
-		var colega := _mais_perto(quem.lado, quem.posicao_fisica(), [quem, modo.jogador])
-		if colega != null and rng.randf() < CHANCE_DEIXA:
-			falar_depois(&"deixa", colega, ATRASO_DEIXA)
+		# O "Minha!" do jogador (botão) sempre sai; o dos bots só na bola que vem do outro lado.
+		var bola_de_la := c.ultimo_toque != null and c.ultimo_toque.lado != quem.lado
+		if quem == modo.jogador:
+			falar(&"minha", quem, true)
+		elif bola_de_la and rng.randf() < CHANCE_MINHA:
+			if falar(&"minha", quem):
+				var colega := _mais_perto(quem.lado, quem.posicao_fisica(), [quem, modo.jogador])
+				if colega != null and rng.randf() < CHANCE_DEIXA:
+					falar_depois(&"deixa", colega, ATRASO_DEIXA)
 	_chamada_anterior = quem
 	_verificar_fora()
 
@@ -160,19 +164,15 @@ func _ao_contato(a: Atleta, acao: Atleta.Acao, qualidade: float) -> void:
 					bloqueadores += 1
 			if bloqueadores >= 2 and rng.randf() < CHANCE_BLOQUEIO_DUPLO:
 				falar(&"bloqueio_duplo", _mais_perto(a.lado, a.posicao_fisica(), [a, modo.jogador]))
-			elif rng.randf() < CHANCE_PEGA:
-				falar(&"pega", _mais_perto(-a.lado, modo.bola.fisica.posicao, [modo.jogador]))
 		Atleta.Acao.MANCHETE, Atleta.Acao.TOQUE:
 			# Bola devolvida sem ataque: o outro time ganha uma "bola de graça".
 			if v.z * a.lado < -VEL_BOLA_DE_GRACA and c.toques_lado >= 2:
 				if rng.randf() < CHANCE_DE_GRACA:
 					falar_depois(&"de_graca", _mais_perto(-a.lado, modo.bola.fisica.posicao, [modo.jogador]), 0.15)
 			elif acao == Atleta.Acao.MANCHETE and c.toques_lado <= 1 and rng.randf() < CHANCE_RECEPCAO:
-				var colega := _mais_perto(a.lado, a.posicao_fisica(), [a, modo.jogador])
-				if qualidade < QUALIDADE_RECEPCAO_RUIM:
-					falar(&"segura", colega)
-				elif qualidade > QUALIDADE_RECEPCAO_OTIMA:
-					falar(&"boa", colega)
+				# Só elogia a recepção perfeita (o "segura!" depois de uma ruim não fazia sentido).
+				if qualidade > QUALIDADE_RECEPCAO_OTIMA:
+					falar(&"boa", _mais_perto(a.lado, a.posicao_fisica(), [a, modo.jogador]))
 
 
 func _ao_jogada(tipo: StringName, a: Atleta, posicao: Vector3) -> void:
@@ -193,11 +193,8 @@ func _ao_jogada(tipo: StringName, a: Atleta, posicao: Vector3) -> void:
 		&"levantamento":
 			if a == modo.jogador or rng.randf() >= CHANCE_LEVANTADOR:
 				return
-			var bloqueio := false
-			for o in modo.contexto.atletas_do_lado(-a.lado):
-				if absf(o.posicao_fisica().z) < DIST_REDE_BLOQUEIO_M:
-					bloqueio = true
-			falar(&"explora" if bloqueio and rng.randf() < CHANCE_EXPLORA else &"vai", a)
+			# O levantador só avisa o atacante ("Vai!") — sem "explora" aleatório.
+			falar(&"vai", a)
 
 
 func _ao_ponto(vencedor: int, motivo: int, _descricao: String, tipo_ultimo: int, lado_ultimo: int,

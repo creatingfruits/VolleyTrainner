@@ -22,6 +22,9 @@ var _rotulo_fps: Label
 var som: SomJogo
 var feedback: FeedbackJogo
 var _salto_de_ataque := false
+## Bloqueio assistido: apertou na rede no chão → o pulo sai sozinho na hora do ataque.
+var _bloqueio_programado := false
+var _t_bloqueio_prog := 0.0
 ## Levantar pulando: segurar o botão de ação na hora de levantar carrega o pulo; soltar salta
 ## e o toque continua armado no ar.
 var _salto_para_levantar := false
@@ -186,6 +189,9 @@ func _aplicar_preferencias(_chave := "") -> void:
 		pipeline.aplicar_grafico()
 	_rotulo_fps.visible = Sessao.mostrar_fps or grafico.mostrar_fps
 	feedback.efeitos.visuais = Sessao.efeitos_visuais
+	# Sem os botões avançados, golpe e altura do levantamento saem da mira.
+	modo.golpe_automatico = not Sessao.botoes_avancados
+	modo.altura_automatica = not Sessao.botoes_avancados
 	if som != null:
 		som.definir_volume_geral(Sessao.volume_geral)
 		som.definir_volume_efeitos(Sessao.volume_efeitos)
@@ -410,14 +416,17 @@ func _id_acao() -> StringName:
 	if not jogador.no_chao():
 		return &"toque" if _hora_de_levantar() else &"ataque"
 	var c := modo.contexto
+	# Na rede com a bola levantada do outro lado: o botão é do bloqueio.
+	if _vai_bloquear() and c.toques_de(-jogador.lado) >= 2:
+		return &"ataque"
 	if c.fase == ContextoJogo.Fase.BOLA_EM_JOGO and c.ultimo_toque != jogador \
 			and ContextoJogo.lado_do_ponto(c.previsao_ponto) == jogador.lado:
 		var p := jogador.posicao_fisica()
 		if Vector2(c.previsao_ponto.x - p.x, c.previsao_ponto.z - p.z).length() <= DIST_ACAO_BOLA:
-			if c.toques_lado == 1 and (c.papel(jogador) == ContextoJogo.Papel.LEVANTADOR \
+			if c.toques_de(jogador.lado) == 1 and (c.papel(jogador) == ContextoJogo.Papel.LEVANTADOR \
 					or _setter_recebeu(c)):
 				return &"toque"
-			if c.toques_lado <= 1:
+			if c.toques_de(jogador.lado) <= 1:
 				return &"manchete"
 			# 3º toque: ataca perto da rede; lá no fundo só dá para devolver de manchete.
 			if absf(p.z) > DIST_ATAQUE_MAX_Z:
@@ -445,7 +454,7 @@ func _rotulo_acao() -> String:
 	if _vai_bloquear():
 		return "BLOQUEAR"
 	var c := modo.contexto
-	return "ATACAR" if c.lado_posse == jogador.lado and c.toques_lado >= 2 else "PULAR"
+	return "ATACAR" if c.lado_posse == jogador.lado and c.toques_de(jogador.lado) >= 2 else "PULAR"
 
 
 func _ao_apertar(id: StringName) -> void:
@@ -466,6 +475,8 @@ func _ao_apertar(id: StringName) -> void:
 				if not modo.saque_lancado():
 					_carregando_saque = true
 					_forca_saque = 0.0
+			elif jogador.no_chao() and _vai_bloquear():
+				_programar_bloqueio()
 			elif jogador.no_chao():
 				# Segurar ATAQUE no chão carrega o pulo; soltar salta (e a batida fica armada).
 				_salto_de_ataque = true
@@ -531,6 +542,64 @@ func _hora_de_bloquear() -> bool:
 		and c.toques_lado >= 2 and absf(jogador.posicao_fisica().z) < DIST_REDE_BLOQUEIO * FATOR_ZONA_BLOQUEIO
 
 
+## Bloqueio assistido: um toque no botão perto da rede deixa o bloqueio "armado". O pulo sai
+## sozinho (salto máximo) quando o atacante adversário sobe ou a bola chega na rede, e o corpo
+## desliza para a frente do atacante. Assim dá para bloquear sem acertar o tempo no dedo.
+func _programar_bloqueio() -> void:
+	_bloqueio_programado = true
+	_t_bloqueio_prog = 0.0
+	_mostrar("BLOQUEIO ARMADO", 0.8)
+
+
+func _atualizar_bloqueio_programado() -> void:
+	if jogador.controlado_por_bot:
+		_bloqueio_programado = false
+		return
+	var no_ar_bloqueando := jogador.estado == Atleta.Estado.AR and jogador.acao == Atleta.Acao.BLOQUEIO
+	if _bloqueio_programado or no_ar_bloqueando:
+		_deslizar_para_bloqueio()
+	if not _bloqueio_programado:
+		return
+	_t_bloqueio_prog += _dt_real
+	if _t_bloqueio_prog > controles_cfg.espera_max_bloqueio_s or not _vai_bloquear():
+		_bloqueio_programado = false
+		return
+	if not jogador.no_chao():
+		_bloqueio_programado = false
+		return
+	if _momento_de_saltar_bloqueio() and jogador.saltar_agora(1.0):
+		_bloqueio_programado = false
+		jogador.iniciar_acao(Atleta.Acao.BLOQUEIO)
+
+
+## Hora do pulo: um adversário perto da rede já subiu (e está quase no topo do salto) ou a bola
+## que vem para o nosso lado chega na rede em instantes.
+func _momento_de_saltar_bloqueio() -> bool:
+	# Antes do levantamento quem pula na rede é o levantador: só o 3º toque é ataque.
+	var ja_levantou := modo.contexto.toques_de(-jogador.lado) >= 2
+	for a in modo.contexto.atletas_do_lado(-jogador.lado):
+		if ja_levantou and a.estado == Atleta.Estado.AR and absf(a.posicao_fisica().z) < DIST_REDE_BLOQUEIO \
+				and a.velocidade.y < controles_cfg.vel_subida_atacante_bloqueio:
+			return true
+	var f := bola.fisica
+	var vz := f.velocidade.z * jogador.lado
+	if vz > 0.0:
+		var t_rede := -f.posicao.z * jogador.lado / vz
+		if t_rede >= 0.0 and t_rede < controles_cfg.tempo_bola_rede_bloqueio_s:
+			return true
+	return false
+
+
+## Empurra o jogador de lado até a frente do provável atacante (sem tirar o controle).
+func _deslizar_para_bloqueio() -> void:
+	var alvo := _ponto_bloqueio()
+	var dx := alvo.x - jogador.posicao_fisica().x
+	if absf(dx) < 0.05:
+		return
+	var passo := signf(dx) * minf(absf(dx), controles_cfg.ima_bloqueio_velocidade * _dt_real)
+	jogador.empurrar(Vector3(passo, 0.0, 0.0))
+
+
 ## Onde bloquear: na rede, na frente do adversário mais perto da bola (o provável atacante).
 func _ponto_bloqueio() -> Vector3:
 	var bola_pos := bola.fisica.posicao
@@ -590,7 +659,7 @@ func _hora_de_levantar() -> bool:
 		return false  # não levanta a própria recepção (seriam dois toques)
 	# Levantador, ou líbero/atacante quando o levantador recebeu a primeira bola.
 	var setter_recebeu := _setter_recebeu(c)
-	return (c.toques_lado == 1 and c.papel(jogador) == ContextoJogo.Papel.LEVANTADOR) \
+	return (c.toques_de(jogador.lado) == 1 and c.papel(jogador) == ContextoJogo.Papel.LEVANTADOR) \
 		or setter_recebeu \
 		or _acao_sugerida() == &"toque"
 
@@ -608,6 +677,9 @@ func _atualizar_botao_pedir() -> void:
 func _atualizar_botoes_levantamento() -> void:
 	var modo_chips := _modo_chips()
 	var marcado_passar := modo.escolha_levantamento == Modo4x4.LEV_PASSAR
+	if modo_chips != &"saque" and not Sessao.botoes_avancados:
+		_chips(false, false, false)  # golpe e altura automáticos: só o saque tem botão de tipo
+		return
 	match modo_chips:
 		&"saque":
 			_chips(true, false, false)
@@ -699,6 +771,7 @@ func _process(delta: float) -> void:
 		_salto_de_ataque = false  # ex.: reposicionado entre rallies sem aterrissar
 	_atualizar_saque()
 	_atualizar_pulo_de_levantar()
+	_atualizar_bloqueio_programado()
 	# Rede de segurança: pulo "segurado" sem nenhum dedo nos botões de pulo/ataque solta sozinho
 	# (o saque em viagem salta sozinho e fica de fora).
 	# (Com o bot no controle do atleta do jogador, quem segura o pulo é o cérebro dele.)
@@ -761,15 +834,15 @@ func _atualizar_marcadores() -> void:
 		_marcador.mostrar(_ponto_bloqueio(), "BLOQUEIO")
 		return
 	var sugerida := _acao_sugerida()
-	if sugerida == &"toque" or (sugerida == &"manchete" and c.toques_lado == 1 and
+	if sugerida == &"toque" or (sugerida == &"manchete" and c.toques_de(jogador.lado) == 1 and
 			c.papel(jogador) == ContextoJogo.Papel.LEVANTADOR):
 		_mostrar_opcoes_toque()
 	elif sugerida == &"manchete":
-		var passa := c.toques_lado >= 2
+		var passa := c.toques_de(jogador.lado) >= 2
 		_marcador.mostrar(modo.alvo_jogador(Atleta.Acao.MANCHETE), "OUTRO LADO" if passa else "LEVANTADOR")
 	elif sugerida == &"ataque" and jogador.no_chao() and c.lado_posse == jogador.lado:
 		_marcador.mostrar(jogador.ponto_mirado(quadra), "3º TOQUE")
-	elif c.toques_lado == 1 and c.lado_posse == jogador.lado and modo.pode_pedir_bola():
+	elif c.toques_de(jogador.lado) == 1 and c.lado_posse == jogador.lado and modo.pode_pedir_bola():
 		# Time vai levantar: mostra onde o atacante começa a passada (transição para o ataque).
 		var f := modo.formacao
 		_marcador.mostrar(f.posicao(f.transicao, c.papel(jogador), jogador.lado), "IR ATACAR")
@@ -780,12 +853,18 @@ func _atualizar_marcadores() -> void:
 ## Texto do marcador de mira do ataque: golpe e força escolhidos + direção lida da mira
 ## (DIAGONAL, PARALELA, MEIO ou FORA!).
 func _texto_ataque() -> String:
-	if modo.finta_jogador:
+	var op: OpcoesAtaque
+	if modo.golpe_automatico:
+		op = modo.golpe_pela_mira(jogador.ponto_mirado(quadra))
+	else:
+		op = OpcoesAtaque.com(OpcoesAtaque.FORCAS[modo.forca_ataque_jogador], modo.finta_jogador,
+			modo.efeito_jogador, modo.golpe_jogador)
+	if op.finta:
 		return "FINTA"
-	var t: String = OpcoesAtaque.NOMES_GOLPE[int(modo.golpe_jogador)]
-	if modo.golpe_jogador == OpcoesAtaque.Golpe.EXPLORAR:
-		return t + (" · MÃO DE FORA" if modo.passagem_explorar(jogador) != Vector3.INF else " · PARALELA")
-	if modo.golpe_jogador == OpcoesAtaque.Golpe.CORTADA:
+	var t: String = OpcoesAtaque.NOMES_GOLPE[int(op.golpe)]
+	if op.golpe == OpcoesAtaque.Golpe.EXPLORAR:
+		return t + " · MÃO DE FORA"
+	if op.golpe == OpcoesAtaque.Golpe.CORTADA and not modo.golpe_automatico:
 		t = OpcoesAtaque.NOMES_FORCA[modo.forca_ataque_jogador]
 	return t + " · " + direcao_ataque(jogador.posicao_fisica(), jogador.ponto_mirado(quadra))
 
@@ -811,11 +890,20 @@ func _mostrar_opcoes_toque() -> void:
 		_marcador.mostrar(jogador.ponto_mirado(quadra), "OUTRO LADO")
 		return
 	var opcoes := modo.opcoes_levantamento()
-	var escolhido := modo.indice_levantamento()
-	for i in opcoes.size():
-		if i != escolhido and i != Modo4x4.LEV_FUNDO:  # bola de fundo: ninguém ataca no 4x4
+	if modo.escolha_levantamento >= 0:
+		var escolhido := modo.indice_levantamento()
+		_marcador.mostrar(opcoes[escolhido], Modo4x4.NOMES_LEVANTAMENTO[escolhido].to_upper())
+		return
+	# Levantamento livre: o alvo segue o olhar; as pontas aparecem como referência.
+	var alvo := modo.alvo_levantamento_livre()
+	for i in [Modo4x4.LEV_ESQUERDA, Modo4x4.LEV_DIREITA]:
+		if opcoes[i].distance_to(alvo) > 1.0:
 			_marcadores_lev[i].mostrar(opcoes[i])
-	_marcador.mostrar(opcoes[escolhido], Modo4x4.NOMES_LEVANTAMENTO[escolhido].to_upper())
+	var ap := modo.apice_levantamento(bola.fisica.posicao, alvo)
+	var ctl := controles_cfg.apices_levantamento
+	var nome: String = NOMES_ALTURA[0] if ap < lerpf(ctl[0], ctl[1], 0.5) else \
+		(NOMES_ALTURA[1] if ap < lerpf(ctl[1], ctl[2], 0.5) else NOMES_ALTURA[2])
+	_marcador.mostrar(alvo, "LEVANTAR · " + nome)
 
 
 ## Anel em volta da bola (sempre do tamanho legível) com a distância até a mão e, se a bola
@@ -913,9 +1001,9 @@ func _acao_sugerida() -> StringName:
 		return &""
 	if c.ultimo_toque == jogador:
 		return &""  # acabou de tocar: não pode tocar de novo
-	if c.toques_lado == 1 and c.papel(jogador) == ContextoJogo.Papel.LEVANTADOR:
+	if c.toques_de(jogador.lado) == 1 and c.papel(jogador) == ContextoJogo.Papel.LEVANTADOR:
 		return &"toque"
-	if c.toques_lado == 2:
+	if c.toques_de(jogador.lado) == 2:
 		return &"ataque"
 	return &"manchete"
 

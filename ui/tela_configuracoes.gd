@@ -34,6 +34,7 @@ const LINHAS := [
 	[
 		["tamanho_botoes", "Tamanho dos botões", "barra", [0.7, 1.4, 0.05]],
 		["vibracao", "Vibrar nos impactos fortes", "chave", null],
+		["botoes_avancados", "Botões de golpe e altura (avançado)", "chave", null],
 	],
 ]
 const LARGURA_CARTAO := 900.0

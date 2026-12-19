@@ -84,6 +84,11 @@ var forca_ataque_jogador := OpcoesAtaque.FORCAS.size() - 1
 var finta_jogador := false
 var efeito_jogador: OpcoesAtaque.Efeito = OpcoesAtaque.Efeito.RETO
 var golpe_jogador: OpcoesAtaque.Golpe = OpcoesAtaque.Golpe.CORTADA
+## Sem botões: golpe e finta saem da mira (curta = finta, ângulo fechado = corte, na mão de
+## fora do bloqueio = explorar, senão cortada forte). false = usa as variáveis acima.
+var golpe_automatico := true
+## Altura do levantamento pela distância até o alvo (false = usa altura_levantamento).
+var altura_automatica := true
 
 var _pausa := 0.0
 var _proxima_fase := ContextoJogo.Fase.PREPARANDO_SAQUE
@@ -173,6 +178,13 @@ func _criar_times() -> void:
 		if a != jogador or Sessao.autojogo:
 			cerebros[a] = CerebroBot.new(a, contexto, config_bot, formacao)
 	jogador.controlado_por_bot = Sessao.autojogo
+	# No modo Assistir ninguém está em 1ª pessoa: o atleta do "jogador" também precisa de corpo.
+	if Sessao.modo_assistir and not corpos.has(jogador):
+		var corpo := CorpoAtleta.new()
+		jogador.add_child(corpo)
+		corpo.configurar(jogador.config, _aparencia(jogador.lado, Sessao.papel_jogador, jogador.id_jogador))
+		corpo.criar_oclusores()
+		corpos[jogador] = corpo
 	# O cérebro define limites próprios; os do jogo (rede e invasão) valem por cima.
 	for a in contexto.atletas:
 		_limitar_ao_lado(a)
@@ -199,7 +211,13 @@ func _config_bot_atleta(papel: int, id: int) -> ConfigAtleta:
 		ContextoJogo.Papel.LEVANTADOR: c.altura = rng.randf_range(1.74, 1.86)
 		ContextoJogo.Papel.LIBERO: c.altura = rng.randf_range(1.66, 1.78)
 		_: c.altura = rng.randf_range(1.80, 1.94)
-	c.impulsao = rng.randf_range(0.45, 0.62)
+	# Atacantes saltam mais (0,58–0,75 m de impulsão parada; a passada soma até +22%).
+	match papel:
+		ContextoJogo.Papel.LEVANTADOR, ContextoJogo.Papel.LIBERO: c.impulsao = rng.randf_range(0.48, 0.62)
+		_: c.impulsao = rng.randf_range(0.58, 0.75)
+	# Passada de verdade: a "pisada" final é curta e o corpo não freia tanto antes de subir.
+	c.tempo_carga_max = config_bot.tempo_carga_bot
+	c.fator_vel_carregando = config_bot.fator_vel_carregando_bot
 	c.tecnica = config_bot.tecnica
 	c.ataque_kmh_max = config_bot.ataque_kmh
 	c.destro = rng.randf() > 0.15
@@ -311,6 +329,8 @@ func _mao_do_sacador() -> Vector3:
 func _physics_process(dt: float) -> void:
 	tempo += dt
 	contexto.tempo = tempo
+	contexto.humano_armado = jogador != null and (acao_armada_jogador != Atleta.Acao.NENHUMA \
+		or jogador.acao != Atleta.Acao.NENHUMA)
 	if _pausa > 0.0:
 		_pausa -= dt
 		if _pausa <= 0.0:
@@ -418,11 +438,21 @@ func _conduzir_saque_jogador(dt: float) -> void:
 func _ajustar_altura_levantamento() -> void:
 	var f := bola.fisica
 	var destino: Vector3 = f.prever_queda()["ponto"]
-	var apices := jogador.controles.apices_levantamento
-	var ap := maxf(apices[clampi(altura_levantamento, 0, apices.size() - 1)],
-		f.posicao.y + jogador.controles.folga_apice)
+	var ap := maxf(apice_levantamento(f.posicao, destino), f.posicao.y + jogador.controles.folga_apice)
 	_res.velocidade = FisicaBola.resolver_por_altura(config_bola, quadra, f.posicao, destino, ap)
 	f.lancar(f.posicao, _res.velocidade, _res.giro, 0)
+
+
+## Ápice do levantamento do jogador: o escolhido (altura_levantamento) ou, no automático,
+## pela distância até o alvo (perto = rápida, longe = alta).
+func apice_levantamento(de: Vector3, para: Vector3) -> float:
+	var ctl := jogador.controles
+	var apices := ctl.apices_levantamento
+	if not altura_automatica:
+		return apices[clampi(altura_levantamento, 0, apices.size() - 1)]
+	var d := Vector2(para.x - de.x, para.z - de.z).length()
+	var u := clampf((d - ctl.dist_lev_rapida_m) / maxf(ctl.dist_lev_alta_m - ctl.dist_lev_rapida_m, 0.1), 0.0, 1.0)
+	return lerpf(apices[0], apices[apices.size() - 1], u)
 
 
 ## Bola de segunda / toque para o outro lado: trajetória baixa, logo acima da rede.
@@ -706,12 +736,39 @@ func _avisar_levantamento_para_jogador(a: Atleta) -> void:
 func _opcoes_ataque_de(a: Atleta) -> OpcoesAtaque:
 	var op: OpcoesAtaque = null
 	if a == jogador and not jogador.controlado_por_bot:
-		op = OpcoesAtaque.com(OpcoesAtaque.FORCAS[forca_ataque_jogador], finta_jogador, efeito_jogador, golpe_jogador)
+		if golpe_automatico:
+			op = golpe_pela_mira(jogador.ponto_mirado(quadra))
+		else:
+			op = OpcoesAtaque.com(OpcoesAtaque.FORCAS[forca_ataque_jogador], finta_jogador, efeito_jogador, golpe_jogador)
 	elif cerebros.has(a):
 		op = cerebros[a].opcoes_ataque
 	if op != null and op.golpe == OpcoesAtaque.Golpe.EXPLORAR and a.acao == Atleta.Acao.ATAQUE:
 		op.passagem = passagem_explorar(a)
 	return op
+
+
+## Golpe escolhido pela mira (sem botões): curta logo depois da rede = finta; ângulo fechado e
+## curta = corte; passando pela mão de fora de um bloqueador no ar = explorar; senão cortada forte.
+func golpe_pela_mira(alvo: Vector3) -> OpcoesAtaque:
+	var ctl := jogador.controles
+	var forte: float = OpcoesAtaque.FORCAS[OpcoesAtaque.FORCAS.size() - 1]
+	var prof := absf(alvo.z)  # distância do alvo até a rede (do outro lado)
+	if prof < ctl.dist_finta_auto_m:
+		return OpcoesAtaque.com(forte, true, OpcoesAtaque.Efeito.RETO, OpcoesAtaque.Golpe.CORTADA)
+	var p := jogador.posicao_fisica()
+	var lateral := absf(alvo.x - p.x)
+	if prof < ctl.dist_corte_auto_m and lateral > (prof + absf(p.z)) * ctl.fator_angulo_corte:
+		return OpcoesAtaque.com(forte, false, OpcoesAtaque.Efeito.RETO, OpcoesAtaque.Golpe.CORTE)
+	var mao := passagem_explorar(jogador)
+	if mao != Vector3.INF:
+		# Distância da mão de fora até a linha bola→alvo (no plano do chão).
+		var b := bola.fisica.posicao
+		var ab := Vector2(alvo.x - b.x, alvo.z - b.z)
+		var am := Vector2(mao.x - b.x, mao.z - b.z)
+		var t := clampf(am.dot(ab) / maxf(ab.length_squared(), 0.001), 0.0, 1.0)
+		if (am - ab * t).length() < ctl.dist_mao_explorar_m:
+			return OpcoesAtaque.com(forte, false, OpcoesAtaque.Efeito.RETO, OpcoesAtaque.Golpe.EXPLORAR)
+	return OpcoesAtaque.com(forte, false, OpcoesAtaque.Efeito.RETO, OpcoesAtaque.Golpe.CORTADA)
 
 
 ## EXPLORAR: ponto da mão de fora do bloqueador mais perto da bola (no ar, na rede). A "mão de
@@ -818,7 +875,7 @@ func alvo_jogador(acao: Atleta.Acao) -> Vector3:
 	var lado := jogador.lado
 	match acao:
 		Atleta.Acao.MANCHETE, Atleta.Acao.PEIXINHO:
-			if contexto.toques_lado >= 2:
+			if contexto.toques_de(lado) >= 2:
 				return jogador.ponto_mirado(quadra)  # 3º toque: manda para o outro lado
 			return zona_levantador(lado)
 		Atleta.Acao.TOQUE:
@@ -846,6 +903,8 @@ const LEV_RECUO_LATERAL := 0.3
 const LEV_DIST_REDE := 0.6
 const LEV_DIST_FUNDO := 3.2
 const LEV_DIST_FRENTE := 0.4
+## Olhando para o chão a mais disto (m) além da rede: o toque vira bola de segunda.
+const LEV_FOLGA_REDE_PASSAR := 0.5
 
 
 ## Alvos de levantamento do time do jogador: [esquerda, direita, fundo, frente].
@@ -863,7 +922,12 @@ func toque_passa_bola() -> bool:
 	if escolha_levantamento >= 0:
 		return false
 	var no_ar_na_rede := not jogador.no_chao() and absf(jogador.posicao_fisica().z) < 1.5
-	return contexto.toques_lado >= 2 or (no_ar_na_rede and absf(_angulo_olhar_rede()) < ANGULO_PASSAR)
+	if contexto.toques_de(jogador.lado) >= 2 or (no_ar_na_rede and absf(_angulo_olhar_rede()) < ANGULO_PASSAR):
+		return true
+	# Olhando para o chão do outro lado: passa de segunda para lá.
+	var olhado := jogador.ponto_olhado_chao()
+	return olhado != Vector3.INF and olhado.z * jogador.lado < -LEV_FOLGA_REDE_PASSAR \
+		and absf(olhado.z) < quadra.meio_comprimento() + jogador.controles.margem_alvo_livre_m
 
 
 ## Qual levantamento o olhar escolhe agora (índice de opcoes_levantamento()).
@@ -895,7 +959,39 @@ func _angulo_olhar_rede() -> float:
 func _alvo_toque_jogador() -> Vector3:
 	if toque_passa_bola():
 		return jogador.ponto_mirado(quadra)
-	return opcoes_levantamento()[indice_levantamento()]
+	if escolha_levantamento >= 0:
+		return opcoes_levantamento()[indice_levantamento()]
+	return alvo_levantamento_livre()
+
+
+## Levantamento livre: para onde o jogador olha. Olhando para o chão da própria quadra, o
+## ponto olhado; olhando para cima (seguindo a bola), a direção do olhar escolhe o ponto na
+## faixa de ataque junto da rede (mais de lado = mais longe), ou no fundo olhando para trás.
+func alvo_levantamento_livre() -> Vector3:
+	var lado := float(jogador.lado)
+	var lim_x := quadra.meia_largura() - LEV_RECUO_LATERAL
+	var olhado := jogador.ponto_olhado_chao()
+	if olhado != Vector3.INF and olhado.z * lado > 0.0 \
+			and olhado.z * lado < quadra.meio_comprimento() + jogador.controles.margem_alvo_livre_m:
+		return Vector3(clampf(olhado.x, -lim_x, lim_x), 0.0,
+			clampf(olhado.z * lado, LEV_DIST_FRENTE, quadra.meio_comprimento() - 0.5) * lado)
+	var p := jogador.posicao_fisica()
+	var rel := _angulo_olhar_rede()
+	var yaw := deg_to_rad(jogador.yaw)
+	var dir := Vector2(-sin(yaw), -cos(yaw))  # direção do olhar no chão (x, z)
+	if absf(rel) >= ANGULO_FUNDO:
+		# De costas para a rede: bola de fundo (pipe) na direção do olhar.
+		var t_f := (LEV_DIST_FUNDO * lado - p.z) / dir.y if absf(dir.y) > 0.05 else 0.0
+		return Vector3(clampf(p.x + dir.x * maxf(t_f, 0.0), -lim_x, lim_x), 0.0, LEV_DIST_FUNDO * lado)
+	# Raio do olhar até a faixa de ataque (LEV_DIST_REDE da rede); sem cruzar, vai até a lateral.
+	var z_faixa := LEV_DIST_REDE * lado
+	var x := p.x
+	var dz := z_faixa - p.z
+	if dir.y * dz > 0.001:
+		x = p.x + dir.x * (dz / dir.y)
+	else:
+		x = signf(dir.x) * lim_x if absf(dir.x) > 0.05 else p.x
+	return Vector3(clampf(x, -lim_x, lim_x), 0.0, z_faixa)
 
 
 # ---------------- Pontos ----------------

@@ -32,6 +32,8 @@ extends Resource
 ## parar exatamente debaixo da bola).
 @export var alcance_extra_toque_m := 0.5
 @export var alcance_extra_manchete_m := 0.4
+## Bloqueio do jogador: mãos alcançam um pouco mais (m) e cobrem mais largura.
+@export var alcance_extra_bloqueio_m := 0.2
 ## A batida/toque acontece mais à frente do corpo (m a mais): a bola fica sempre na frente de quem joga.
 @export var avanco_contato_ataque_m := 0.35
 @export var avanco_contato_toque_m := 0.2
@@ -43,6 +45,14 @@ extends Resource
 ## Só age dentro deste raio (m) e nesta velocidade (m/s); o jogador ainda decide quando e como bater.
 @export var ima_raio_m := 1.8
 @export var ima_velocidade := 3.2
+## Bloqueio assistido: apertar perto da rede com a bola do adversário programa o pulo, que sai
+## sozinho quando o atacante já subiu (velocidade vertical dele abaixo disto, m/s) ou quando a bola
+## está a menos deste tempo (s) da rede. Desiste depois de 'espera_max_bloqueio_s'.
+@export var vel_subida_atacante_bloqueio := 2.2
+@export var tempo_bola_rede_bloqueio_s := 0.35
+@export var espera_max_bloqueio_s := 3.0
+## Enquanto o bloqueio está programado ou no ar, o corpo desliza para a frente do atacante (m/s).
+@export var ima_bloqueio_velocidade := 2.6
 ## A bola é desenhada maior que a real (só o visual): fator fixo e crescimento por metro de distância.
 @export var escala_visual_bola := 1.35
 @export var escala_bola_por_metro := 0.035
@@ -68,8 +78,24 @@ extends Resource
 @export var apices_levantamento: Array[float] = [3.9, 4.5, 5.4]
 ## Folga mínima (m) do ápice acima do ponto de contato.
 @export var folga_apice := 0.5
+## Levantamento livre (sem botões): a altura sai da distância até o alvo — até
+## 'dist_lev_rapida_m' é rápida, a partir de 'dist_lev_alta_m' é alta (no meio, interpola).
+@export var dist_lev_rapida_m := 1.8
+@export var dist_lev_alta_m := 6.0
+## Olhando para baixo, o ponto do chão olhado vira o alvo se estiver a menos disto (m) da quadra.
+@export var margem_alvo_livre_m := 0.8
+
 ## Bola de segunda: ápice (m) acima da fita da rede (baixa e rápida, difícil de defender).
 @export var folga_bola_de_segunda := 0.5
+
+@export_group("Ataque automático")
+## Sem botões de golpe: mira curta (a menos disto da rede, do outro lado) = finta por cima do bloqueio.
+@export var dist_finta_auto_m := 1.6
+## Mira em ângulo fechado (lateral > profundidade × fator) e curta (< dist m) = CORTE.
+@export var fator_angulo_corte := 1.3
+@export var dist_corte_auto_m := 3.5
+## Mira passando a menos disto (m) da mão de fora de um bloqueador no ar = EXPLORAR.
+@export var dist_mao_explorar_m := 0.45
 
 @export_group("Saque")
 ## Tempo (s) para a barra de força do saque encher de 0 a 100%.

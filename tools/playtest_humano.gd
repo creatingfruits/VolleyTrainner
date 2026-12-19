@@ -27,6 +27,7 @@ func _initialize() -> void:
 	_semente = int(opts["semente"])
 	Sessao.autojogo = false
 	Sessao.dificuldade = 1
+	Sessao.botoes_avancados = true  # o humano simulado escolhe altura/golpe pelos botões pequenos
 	_rodar.call_deferred()
 
 

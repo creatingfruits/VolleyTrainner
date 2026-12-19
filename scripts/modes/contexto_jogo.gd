@@ -36,6 +36,8 @@ var previsao_ponto := Vector3.ZERO
 var previsao_tempo := 0.0
 ## Atleta que "chamou" a bola ("minha!"). Os outros do time saem da frente.
 var chamada: Atleta
+## O jogador humano já apertou uma ação (armada ou em curso)? Os bots usam para socorrer.
+var humano_armado := false
 ## Tempo do jogo (s), para tempos de reação.
 var tempo := 0.0
 ## Atacante que pediu o levantamento ("BOLA!"): o levantador do time prioriza quem pediu.
@@ -94,3 +96,11 @@ func atleta_com_papel(lado: int, p: Papel) -> Atleta:
 ## Lado da quadra em que um ponto (mundo) está: 1 (z>0) ou -1.
 static func lado_do_ponto(p: Vector3) -> int:
 	return 1 if p.z >= 0.0 else -1
+
+
+## Toques que o time `lado` já deu nesta posse. 0 se a bola veio do outro time (ex.: logo
+## depois do ataque deles, toques_lado ainda conta os toques de lá até alguém daqui tocar).
+func toques_de(lado: int) -> int:
+	if ultimo_toque == null or ultimo_toque.lado != lado:
+		return 0
+	return toques_lado

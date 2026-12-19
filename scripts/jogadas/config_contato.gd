@@ -57,12 +57,12 @@ extends Resource
 @export_group("Bloqueio explorado (bola na mão e fora)")
 ## Chance de a bola espirrar para fora quando o atacante explora de propósito
 ## (base + bônus × qualidade do ataque − redução × qualidade do bloqueio).
-@export_range(0.0, 1.0, 0.01) var chance_explorar_base := 0.55
+@export_range(0.0, 1.0, 0.01) var chance_explorar_base := 0.4
 @export_range(0.0, 1.0, 0.01) var chance_explorar_bonus := 0.35
 @export_range(0.0, 1.0, 0.01) var chance_explorar_reducao := 0.3
 ## Bola na ponta da mão (borda da área do bloqueio, 0–1) sem querer: chance de escapar também.
-@export_range(0.0, 1.0, 0.01) var borda_mao_escapa := 0.7
-@export_range(0.0, 1.0, 0.01) var chance_escapa_borda := 0.45
+@export_range(0.0, 1.0, 0.01) var borda_mao_escapa := 0.8
+@export_range(0.0, 1.0, 0.01) var chance_escapa_borda := 0.3
 ## Bola explorada: fração da velocidade que continua, subida (m/s) e saída lateral (m/s).
 @export var fracao_vel_explorada := 0.55
 @export var subida_explorada := 3.2

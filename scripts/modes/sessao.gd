@@ -40,6 +40,9 @@ static var tamanho_botoes := 1.0
 ## Vibrar o aparelho nos impactos fortes e mostrar o contador de quadros por segundo.
 static var vibracao := true
 static var mostrar_fps := false
+## Botões pequenos de golpe/força/finta e de altura do levantamento (modo avançado). Desligado,
+## o golpe e a altura saem da mira (menos botões na tela).
+static var botoes_avancados := false
 
 ## Onde as preferências ficam salvas no aparelho.
 const ARQUIVO_CONFIG := "user://config.cfg"
@@ -47,7 +50,7 @@ const SECAO := "ajustes"
 ## Nome no arquivo -> variável (todas as preferências salvas).
 const CHAVES := ["ajudas_visuais", "qualidade", "efeitos_visuais", "tremor_camera", "camera_lenta",
 	"balanco_camera", "volume_geral", "volume_efeitos", "volume_voz", "volume_ambiente",
-	"sensibilidade", "inverter_y", "tamanho_botoes", "vibracao", "mostrar_fps"]
+	"sensibilidade", "inverter_y", "tamanho_botoes", "vibracao", "mostrar_fps", "botoes_avancados"]
 ## Fator de resolução do visual pixelado por qualidade (maior = mais leve e mais pixelado).
 const FATOR_RESOLUCAO_POR_QUALIDADE := [4, 3, 2]
 const NOMES_QUALIDADE := ["LEVE", "EQUILIBRADA", "BONITA"]
@@ -79,6 +82,7 @@ static func _ler(k: String) -> Variant:
 		"tamanho_botoes": return tamanho_botoes
 		"vibracao": return vibracao
 		"mostrar_fps": return mostrar_fps
+		"botoes_avancados": return botoes_avancados
 	return null
 
 
@@ -99,6 +103,7 @@ static func definir(k: String, v: Variant) -> void:
 		"tamanho_botoes": tamanho_botoes = clampf(float(v), 0.7, 1.4)
 		"vibracao": vibracao = bool(v)
 		"mostrar_fps": mostrar_fps = bool(v)
+		"botoes_avancados": botoes_avancados = bool(v)
 
 
 static func carregar_preferencias() -> void:

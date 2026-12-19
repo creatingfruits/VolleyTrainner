@@ -25,6 +25,7 @@ const DURACAO_ACAO := {
 var alcance_extra_ataque := 0.0
 var alcance_extra_toque := 0.0
 var alcance_extra_manchete := 0.0
+var alcance_extra_bloqueio := 0.0
 ## A batida (cortada/toque) acontece este tanto (m) mais à frente do corpo. Só o humano usa.
 var avanco_ataque := 0.0
 var avanco_toque := 0.0
@@ -213,6 +214,16 @@ func _saltar() -> void:
 	saltou.emit(impulso_salto)
 
 
+## Salta já, sem carregar (bloqueio assistido do jogador). Devolve false se não está no chão.
+func saltar_agora(carga_salto := 1.0) -> bool:
+	if not no_chao():
+		return false
+	carga = carga_salto
+	_rapidez_inicio_carga = 0.0
+	_saltar()
+	return true
+
+
 func _iniciar_peixinho() -> bool:
 	if not no_chao():
 		return false
@@ -289,7 +300,7 @@ func raio_contato(a: Acao) -> float:
 		Acao.TOQUE: return 0.45 + alcance_extra_toque
 		Acao.ATAQUE: return 0.42 + alcance_extra_ataque
 		Acao.SAQUE_BATER: return 0.42
-		Acao.BLOQUEIO: return 0.55
+		Acao.BLOQUEIO: return 0.55 + alcance_extra_bloqueio
 		Acao.PEIXINHO: return 0.65
 	return 0.4
 

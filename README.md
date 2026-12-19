@@ -33,6 +33,22 @@ Foco em leitura de jogada, timing e decisão, com física, medidas e tempos do v
 
 O botão de ação pisca quando há uma jogada para fazer. Um **anel em volta da bola** mostra onde ela está e a distância até a sua mão (dourado = já dá para alcançar); com a bola fora da tela, uma seta aponta para ela.
 
+### Novidades da v0.11
+
+- **Menos botões:** na partida ficam só AÇÃO, RECEBER e MERGULHO (e "BOLA!" quando dá para pedir).
+  O golpe sai da mira: perto da rede = finta, ângulo fechado = corte, na mão de fora do bloqueio =
+  explorar, senão cortada forte. Os botões antigos voltam em Configurações > Controles (avançado).
+- **Levantamento livre:** a bola vai para onde você olha (olhando para cima, virar para o lado escolhe
+  o ponto junto da rede; olhando para o chão, o ponto olhado). A altura sai da distância. Olhar para
+  o chão do outro lado = bola de segunda.
+- **Bloqueio assistido:** apertou AÇÃO na rede com a bola do outro lado, o pulo sai sozinho na hora do
+  ataque, e o corpo vai para a frente do atacante.
+- **Recepção de corte controlável:** a recepção não vai mais para o outro lado (a contagem de toques
+  do adversário era usada para o seu time).
+- **Bots:** socorrem quando você não aperta a tempo; passada de ataque de verdade e salto mais alto.
+- **Vozes:** bem menos falas e só nas horas certas.
+- **Assistir:** o atleta do jogador não fica mais invisível.
+
 ### Novidades da v0.10
 
 - **Ataque muito mais forte e rápido** (até ~95 km/h) e mira mais precisa. Tipos de golpe no botão pequeno: **CORTADA**, **EXPLORAR** (bate na mão de fora do bloqueio e a bola espirra para fora), **CORTE** (diagonal curtinha) e **MEIA** (bola de meia no fundo), além da **FINTA**. A mira mostra se vai na **DIAGONAL**, **PARALELA**, **MEIO** ou **FORA**.

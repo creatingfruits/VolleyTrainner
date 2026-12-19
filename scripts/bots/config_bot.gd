@@ -50,9 +50,12 @@ enum PreferenciaBloqueio { SIMPLES, DUPLO, MISTO }
 @export var ajudar_humano := true
 @export var prazo_ajuda_humano := 0.2
 ## O humano "está indo" na bola se anda nessa velocidade (m/s) ou mais na direção dela (ou se chamou "MINHA!").
-@export var vel_humano_indo := 1.2
+@export var vel_humano_indo := 1.8
 ## Humano que chamou/está indo mas não chega a tempo (folga em s): os bots assumem a bola.
 @export var folga_humano_alcance := 0.15
+## Socorro: faltando menos que isto (s) para a bola chegar e o humano ainda não apertou nada,
+## um bot que alcança assume (a bola não cai com todo mundo parado esperando o jogador).
+@export var prazo_humano_armar := 0.4
 ## Líbero pode atacar? false = regra do líbero (não ataca acima da rede nem da zona de frente;
 ## ainda joga bola de graça por baixo).
 @export var libero_ataca := false
@@ -200,24 +203,28 @@ enum PreferenciaBloqueio { SIMPLES, DUPLO, MISTO }
 @export_range(0.0, 1.0, 0.01) var angulo_passada_sinal := 0.9
 ## Distância das linhas (m) para os alvos de ataque (menor = mais arriscado).
 @export var margem_linhas_ataque := 0.8
+## Tempo (s) da pisada/carga do salto dos bots e fração da velocidade que sobra agachado
+## (o humano usa os valores do atleta_jogador.tres).
+@export var tempo_carga_bot := 0.28
+@export_range(0.1, 1.0, 0.01) var fator_vel_carregando_bot := 0.6
 ## Carga do salto (0–1) na passada de ataque.
 @export_range(0.0, 1.0, 0.01) var carga_salto_ataque := 0.8
 ## Distância mínima (m) da rede para decolar no ataque (levantamento colado na rede).
 @export var distancia_min_rede_decolagem := 0.3
 ## Comprimento (m) da passada: o atacante espera a esta distância da decolagem e corre.
-@export var comprimento_passada := 1.4
+@export var comprimento_passada := 2.2
 ## Fração da velocidade máxima na chegada da passada.
-@export_range(0.3, 1.0, 0.01) var fracao_vel_passada := 0.8
+@export_range(0.3, 1.0, 0.01) var fracao_vel_passada := 0.95
 ## Folga (s): começa a passada um pouco antes do último instante possível.
-@export var folga_passada := 0.1
+@export var folga_passada := 0.05
 ## Giro máximo (graus) do corpo em relação à corrida durante a passada (antes da revelação).
 @export var giro_max_corpo_passada := 40.0
 ## Velocidade de corrida da passada usada nas contas de tempo (fração da máxima de frente).
-@export_range(0.5, 1.0, 0.01) var fracao_vel_corrida_passada := 0.8
+@export_range(0.5, 1.0, 0.01) var fracao_vel_corrida_passada := 0.95
 ## O corpo mostra a direção do ataque (sinal, honesto ou disfarçado) só nos últimos X s.
 @export var tempo_revelar_direcao := 0.3
 ## Carga mínima quando a passada está atrasada (passada rápida).
-@export_range(0.0, 1.0, 0.01) var carga_minima_ataque := 0.15
+@export_range(0.0, 1.0, 0.01) var carga_minima_ataque := 0.45
 ## Fração do erro de leitura ao ler o levantamento do próprio time (bola mais previsível).
 @export_range(0.0, 1.0, 0.01) var fator_erro_levantamento := 0.5
 ## A leitura do levantamento fica "pronta" (erro residual) X s antes da batida (na decolagem).

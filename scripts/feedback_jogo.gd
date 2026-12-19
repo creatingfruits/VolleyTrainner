@@ -281,7 +281,7 @@ func _atualizar_anel_tempo(delta: float) -> void:
 		return
 	_t_previsao = INTERVALO_PREVISAO
 	var acao := Atleta.Acao.TOQUE if c.papel(jogador) == ContextoJogo.Papel.LEVANTADOR \
-		and c.toques_lado == 1 else Atleta.Acao.MANCHETE
+		and c.toques_de(jogador.lado) == 1 else Atleta.Acao.MANCHETE
 	var altura := jogador.ponto_contato(acao).y
 	var r := _prever_chegada(altura)
 	if r.is_empty() or r["tempo"] > TEMPO_ANEL_MAX:

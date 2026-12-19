@@ -37,6 +37,7 @@ func _ready() -> void:
 		alcance_extra_ataque = controles.alcance_extra_ataque_m
 		alcance_extra_toque = controles.alcance_extra_toque_m
 		alcance_extra_manchete = controles.alcance_extra_manchete_m
+		alcance_extra_bloqueio = controles.alcance_extra_bloqueio_m
 		avanco_ataque = controles.avanco_contato_ataque_m
 		avanco_toque = controles.avanco_contato_toque_m
 	super._ready()
@@ -130,6 +131,17 @@ func ponto_mirado(quadra: ConfigQuadra) -> Vector3:
 		p.z = z_adv * quadra.meio_comprimento() * 0.5
 	p.z = clampf(p.z, -fundo - 3.0, fundo + 3.0)
 	p.x = clampf(p.x, -quadra.meia_largura() - 3.0, quadra.meia_largura() + 3.0)
+	p.y = 0.0
+	return p
+
+
+## Ponto do chão para onde a câmera olha, sem forçar o lado (INF = olhando para cima/horizonte).
+func ponto_olhado_chao() -> Vector3:
+	var origem := olhos.global_position
+	var dir := -olhos.global_basis.z
+	if dir.y > -0.05:
+		return Vector3.INF
+	var p := origem + dir * (origem.y / -dir.y)
 	p.y = 0.0
 	return p
 

@@ -117,6 +117,12 @@ func _bola_deles(toques: int) -> void:
 	c.lado_posse = -jog.lado
 
 
+## Bola atacada do lado deles chegando na rede em ~0,25 s (dispara o bloqueio armado).
+func _ataque_chegando(x: float) -> void:
+	var l := float(jog.lado)
+	modo.bola.lancar(Vector3(x, 3.4, -1.5 * l), Vector3(0.0, 0.0, 6.0 * l))
+
+
 func _contatos_do_jogador(acao: Atleta.Acao) -> Array:
 	return contatos.filter(func(x): return x[0] == jog and x[1] == acao)
 
@@ -261,13 +267,15 @@ func test_bloqueio_andando_de_lado_na_rede() -> void:
 		cena.controles.vetor_mover = Vector2(-1, 0)
 		_passo()
 	cena._ao_apertar(&"ataque")
+	cena._ao_soltar(&"ataque")
+	_passo(2)
+	verificar(cena._bloqueio_programado, "apertar na rede arma o bloqueio (o pulo espera o ataque)")
+	verificar(jog.no_chao(), "ainda não pulou: o atacante não subiu")
+	_ataque_chegando(-1.0)
 	for i in 15:
 		cena.controles.vetor_mover = Vector2(-1, 0)
 		_passo()
-	cena._ao_soltar(&"ataque")
 	cena.controles.vetor_mover = Vector2.ZERO
-	_passo(3)
-	verificar(jog.salto_com_passada, "saltou em movimento (antes isso virava cortada)")
 	verificar_igual(jog.acao, Atleta.Acao.BLOQUEIO, "pulo na rede com a bola do adversário é bloqueio")
 	verificar(modo.acao_armada_jogador != Atleta.Acao.ATAQUE, "não arma cortada")
 	_ate_aterrissar()
@@ -280,9 +288,13 @@ func test_bloqueio_perto_da_rede_contra_ataque_adversario() -> void:
 	_por(Vector3(0.0, 0, 0.6))
 	_passo(5)
 	verificar_igual(cena.controles._botoes[&"acao"]["rotulo"], "BLOQUEAR", "botão de ação mostra BLOQUEAR parado na rede")
-	_apertar(&"ataque", 20)
+	_apertar(&"ataque", 2)
 	_passo(2)
-	verificar_igual(jog.acao, Atleta.Acao.BLOQUEIO, "saltar parado na rede bloqueia")
+	verificar(jog.no_chao(), "bloqueio armado espera o ataque no chão")
+	_ataque_chegando(0.0)
+	for i in 6:
+		_passo()
+	verificar_igual(jog.acao, Atleta.Acao.BLOQUEIO, "o pulo do bloqueio sai sozinho quando a bola chega na rede")
 	verificar(modo.acao_armada_jogador != Atleta.Acao.ATAQUE, "bloqueio não liga a câmera lenta da cortada")
 	# Bola atacada vindo do outro lado direto nas mãos do bloqueio.
 	var mao := jog.ponto_contato(Atleta.Acao.BLOQUEIO)
@@ -542,6 +554,7 @@ func _levantar(opcao_id: StringName, altura: int) -> Dictionary:
 	_por(zona, yaw_para(Vector3(-1, 0, 0)))
 	_passo(2)
 	modo.escolha_levantamento = -1
+	modo.altura_automatica = false  # este teste escolhe a altura pelos botões (modo avançado)
 	if opcao_id != &"":
 		_apertar(opcao_id, 1)
 	while modo.altura_levantamento != altura:
@@ -579,6 +592,73 @@ func test_levantamento_vai_para_a_opcao_e_altura_escolhidas() -> void:
 			var erro := Vector2(q.x - alvo.x, q.z - alvo.z).length()
 			verificar(erro < 1.0, "%s: bola cai perto da opção (erro %.2f m, q=%.2f)" % [nome, erro, r["q"]])
 			verificar_perto(r["apice"], apices[altura], 0.2, nome + ": altura do levantamento")
+	_desmontar()
+
+
+## Levantamento livre (sem botões): olhando para o chão da quadra, a bola cai no ponto olhado;
+## a altura sai da distância (longe = mais alta).
+func test_levantamento_livre_vai_para_onde_olha() -> void:
+	_montar(ContextoJogo.Papel.LEVANTADOR)
+	verificar(modo.altura_automatica and modo.golpe_automatico, "padrão: altura e golpe automáticos")
+	var zona := modo.zona_levantador(1)
+	var alvos := [Vector3(-3.0, 0, 1.0), Vector3(2.5, 0, 3.5), Vector3(-1.0, 0, 5.0)]
+	var apices: Array[float] = []
+	for alvo in alvos:
+		_bola_nossa(1)
+		contatos.clear()
+		_por(zona)
+		var olhos: Vector3 = zona + Vector3(0, jog.config.altura_olhos(), 0)
+		var d: Vector3 = alvo - olhos
+		var pitch := rad_to_deg(atan2(d.y, Vector2(d.x, d.z).length()))
+		jog.definir_direcao(yaw_para(Vector3(d.x, 0, d.z)), pitch)
+		_passo(3)
+		var livre := modo.alvo_levantamento_livre()
+		verificar(Vector2(livre.x - alvo.x, livre.z - alvo.z).length() < 0.5,
+			"alvo livre segue o olhar (%s → %s)" % [alvo, livre])
+		var pc := jog.ponto_contato(Atleta.Acao.TOQUE)
+		modo.bola.lancar(pc + Vector3(0, 0.8, 0), Vector3.ZERO)
+		_apertar(&"toque", 2)
+		var apice := 0.0
+		for i in 150:
+			_passo()
+			if not _contatos_do_jogador(Atleta.Acao.TOQUE).is_empty():
+				apice = maxf(apice, modo.bola.fisica.posicao.y)
+		verificar_igual(_contatos_do_jogador(Atleta.Acao.TOQUE).size(), 1, "o toque saiu")
+		var q := modo.contexto.previsao_ponto
+		verificar(Vector2(q.x - alvo.x, q.z - alvo.z).length() < 1.2,
+			"bola cai perto do ponto olhado (%s, caiu %s)" % [alvo, q])
+		apices.append(apice)
+	verificar(apices[2] > apices[0] - 0.05 or apices[1] > apices[0] - 0.05, "longe sobe mais que perto (%s)" % [apices])
+	_desmontar()
+
+
+## Olhando para cima (seguindo a bola), virar para o lado escolhe um ponto na faixa da rede:
+## mais de lado = mais longe.
+func test_levantamento_livre_pelo_lado_do_olhar() -> void:
+	_montar(ContextoJogo.Papel.LEVANTADOR)
+	_por(Vector3(1.0, 0, 1.2))
+	jog.definir_direcao(60.0, 40.0)  # virado para a esquerda, olhando para cima
+	_passo(3)
+	var a := modo.alvo_levantamento_livre()
+	jog.definir_direcao(85.0, 40.0)
+	_passo(3)
+	var b := modo.alvo_levantamento_livre()
+	verificar(a.x < 1.0 and b.x < a.x, "mais de lado = mais longe para a esquerda (%.2f, %.2f)" % [a.x, b.x])
+	verificar_perto(a.z, Modo4x4.LEV_DIST_REDE, 0.01, "na faixa de ataque junto da rede")
+	_desmontar()
+
+
+## Golpe automático pela mira: curta = finta; ângulo fechado curto = corte; fundo = cortada.
+func test_golpe_automatico_pela_mira() -> void:
+	_montar(ContextoJogo.Papel.PONTA_ESQUERDA)
+	_por(Vector3(-3.0, 0, 0.8))
+	var fin := modo.golpe_pela_mira(Vector3(-2.5, 0, -1.0))
+	verificar(fin.finta, "mira curta logo depois da rede = finta")
+	var cor := modo.golpe_pela_mira(Vector3(2.8, 0, -1.8))
+	verificar_igual(cor.golpe, OpcoesAtaque.Golpe.CORTE, "ângulo fechado e curto = corte")
+	var cort := modo.golpe_pela_mira(Vector3(1.0, 0, -6.5))
+	verificar(not cort.finta and cort.golpe == OpcoesAtaque.Golpe.CORTADA, "fundo = cortada forte")
+	verificar_perto(cort.forca, 1.0, 0.001, "força máxima")
 	_desmontar()
 
 

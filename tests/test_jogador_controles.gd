@@ -107,6 +107,18 @@ func test_levantamento_vai_para_a_opcao_e_altura_escolhidas() -> void:
 	_conferir("test_levantamento_vai_para_a_opcao_e_altura_escolhidas")
 
 
+func test_levantamento_livre_vai_para_onde_olha() -> void:
+	_conferir("test_levantamento_livre_vai_para_onde_olha")
+
+
+func test_levantamento_livre_pelo_lado_do_olhar() -> void:
+	_conferir("test_levantamento_livre_pelo_lado_do_olhar")
+
+
+func test_golpe_automatico_pela_mira() -> void:
+	_conferir("test_golpe_automatico_pela_mira")
+
+
 func test_segunda_bola_passa_para_o_outro_lado() -> void:
 	_conferir("test_segunda_bola_passa_para_o_outro_lado")
 
