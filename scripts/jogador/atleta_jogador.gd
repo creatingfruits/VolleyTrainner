@@ -21,6 +21,15 @@ var controlado_por_bot := false
 var _yaw_alvo := 0.0
 var _pitch_alvo := -6.0
 var _fase_passada := 0.0
+## Afundo da cabeça na aterrissagem (0–1, decai) e inclinação lateral atual (graus).
+var _afundo := 0.0
+var _rolagem := 0.0
+## Multiplicador do balanço da câmera (menu de configurações; 0 = câmera parada).
+static var fator_balanco := 1.0
+
+## Velocidade com que o afundo da aterrissagem volta e a inclinação lateral acompanha.
+const RETORNO_AFUNDO := 6.0
+const SUAVIZACAO_ROLAGEM := 8.0
 
 
 func _ready() -> void:
@@ -31,6 +40,7 @@ func _ready() -> void:
 		avanco_ataque = controles.avanco_contato_ataque_m
 		avanco_toque = controles.avanco_contato_toque_m
 	super._ready()
+	aterrissou.connect(func(): _afundo = 1.0)
 	olhos = Node3D.new()
 	olhos.name = "Olhos"
 	add_child(olhos)
@@ -90,9 +100,15 @@ func _atualizar_olhos(dt: float) -> void:
 			pitch_extra = -12.0
 		Estado.CAIDO:
 			altura = lerpf(0.35, config.altura_olhos(), pose.progresso * pose.progresso)
-	var balanco := sin(_fase_passada * TAU) * config.balanco_cabeca * minf(rapidez / 3.0, 1.0)
+	var balanco := sin(_fase_passada * TAU) * config.balanco_cabeca * minf(rapidez / 3.0, 1.0) * fator_balanco
+	_afundo = maxf(_afundo - dt * RETORNO_AFUNDO, 0.0)
+	altura -= config.mergulho_aterrissagem * sin(_afundo * PI * 0.5) * fator_balanco
+	# Correndo de lado a cabeça inclina um pouco para o lado do movimento.
+	var lateral := velocidade.rotated(Vector3.UP, -deg_to_rad(yaw)).x if estado == Estado.CHAO else 0.0
+	var rol_alvo := -clampf(lateral / config.vel_max_lateral, -1.0, 1.0) * config.inclinacao_lateral * fator_balanco
+	_rolagem = lerpf(_rolagem, rol_alvo, 1.0 - exp(-SUAVIZACAO_ROLAGEM * dt))
 	olhos.position = Vector3(0.0, altura + balanco, 0.0)
-	olhos.rotation = Vector3(deg_to_rad(pitch + pitch_extra), deg_to_rad(yaw), 0.0)
+	olhos.rotation = Vector3(deg_to_rad(pitch + pitch_extra), deg_to_rad(yaw), deg_to_rad(_rolagem))
 	pose.olhar_para = olhos.global_position - olhos.global_basis.z * 5.0
 
 

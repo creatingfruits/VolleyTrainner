@@ -1004,7 +1004,14 @@ func _ponto_de_ataque_do_levantamento() -> Vector3:
 		return _mundo(_ponto_jogada)
 	if _pipe_set:
 		return _mundo(_ponto_fundo_local())
-	return formacao.posicao(formacao.pontos_ataque, _levantar_para, atleta.lado)
+	var pa := formacao.posicao(formacao.pontos_ataque, _levantar_para, atleta.lado)
+	# Levantamento para o humano: o levantador puxa a bola para a faixa onde ele está (como um
+	# levantador de verdade "procura" o atacante), sem tirar da rede nem jogar fora da quadra.
+	var att := contexto.atleta_com_papel(atleta.lado, _levantar_para)
+	if att != null and e_humano(att) and cfg.puxar_levantamento_humano > 0.0:
+		var hw := contexto.quadra.meia_largura() - cfg.margem_levantamento_humano
+		pa.x = lerpf(pa.x, clampf(att.posicao_fisica().x, -hw, hw), cfg.puxar_levantamento_humano)
+	return pa
 
 
 ## Entrega o ápice escolhido ao Contato (via OpcoesAtaque.apice, que o Modo4x4 já repassa).
@@ -1094,16 +1101,24 @@ func _escolher_jogada(q: float) -> void:
 	var tempo := _ponto_tempo_local(s)
 	var meia := Vector3(base.x - s * cfg.deslocamento_meia, 0, base.z)
 	var bp := _local(b.posicao_fisica())
-	var pesos := PackedFloat32Array([cfg.peso_jogada_ponta, 0.0, 0.0])
+	var chutada := Vector3(s * (contexto.quadra.meia_largura() - cfg.recuo_lateral_chutada), 0, base.z)
+	var pesos := PackedFloat32Array([cfg.peso_jogada_ponta, 0.0, 0.0, 0.0])
 	# Meia e tempo só para quem já está perto do ponto (quem acabou de passar lá no fundo não chega).
 	if Vector2(bp.x - meia.x, bp.z - meia.z).length() <= cfg.distancia_max_tempo:
 		pesos[1] = cfg.peso_jogada_meia
+	# Chutada: rápida na ponta, só para bot já perto da antena (o humano recebe a bola alta).
+	if not e_humano(b) and Vector2(bp.x - chutada.x, bp.z - chutada.z).length() <= cfg.distancia_max_tempo:
+		pesos[3] = cfg.peso_jogada_chutada
 	if q >= cfg.qualidade_passe_a and not e_humano(b) \
 			and Vector2(bp.x - tempo.x, bp.z - tempo.z).length() <= cfg.distancia_max_tempo:
 		pesos[2] = cfg.peso_jogada_tempo
-	if pesos[1] + pesos[2] <= 0.0:
+	if pesos[1] + pesos[2] + pesos[3] <= 0.0:
 		return
 	match TaticaBot.sortear(pesos, cfg.variedade_jogadas, rng_criativo):
+		3:
+			_ponto_jogada = chutada
+			_nome_jogada = &"chutada"
+			_apice_set = cfg.apice_chutada
 		1:
 			_ponto_jogada = meia
 			_nome_jogada = &"meia"
@@ -1417,6 +1432,8 @@ func _alvo_levantamento_agora() -> Vector3:
 	var apice := cfg.apice_manchete * 0.9
 	if atleta.acao == Atleta.Acao.TOQUE:
 		apice = _apice_set if _apice_set > 0.0 else cfg.apice_levantamento
+	if att != null and e_humano(att) and _ponto_jogada == Vector3.INF:
+		apice += cfg.apice_extra_humano  # um pouco mais alta: dá tempo de o humano chegar
 	return TaticaBot.alvo_levantamento(contexto.fisica.posicao, pa, h, apice, contexto.fisica.raio())
 
 

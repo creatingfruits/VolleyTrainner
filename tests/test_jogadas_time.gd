@@ -130,3 +130,17 @@ func test_distribuicao_alterna_atacantes() -> void:
 	verificar(c.levantamentos_recentes(1, ContextoJogo.Papel.PONTA_ESQUERDA) > 2.5, "memória soma os levantamentos recentes")
 	verificar(is_zero_approx(c.levantamentos_recentes(1, ContextoJogo.Papel.PONTA_DIREITA)), "quem não recebeu fica com zero")
 	verificar(is_zero_approx(c.levantamentos_recentes(-1, ContextoJogo.Papel.PONTA_ESQUERDA)), "cada time tem a sua memória")
+
+
+func test_bola_chutada_na_ponta_acontece_e_e_atacada() -> void:
+	var c := _cfg("avancado")
+	c.peso_jogada_ponta = 0.2
+	c.peso_jogada_meia = 0.0
+	c.peso_jogada_tempo = 0.0
+	c.peso_jogada_chutada = 1.0
+	var r := _rodar("chutada", c)
+	var n := _n(r, "jogada_chutada")
+	verificar(n >= 3, "bola chutada acontece (%d)" % n)
+	var atacadas := _n(r, "~chutada_atacada")
+	var total := atacadas + _n(r, "~chutada_perdida")
+	verificar(atacadas >= int(ceil(0.6 * total)), "bola chutada vira ataque (%d/%d)" % [atacadas, total])

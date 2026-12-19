@@ -833,9 +833,11 @@ func _calcular_alvos(pose: Pose, dt: float) -> void:
 			if junto_rede:
 				_base_pronto(h, 0.05 + 0.02 * l, 0.26 - 0.16 * l)
 			else:
-				_base_pronto(h, 0.05 + 0.07 * l, 0.26 + 0.14 * l)
+				# Vídeos de referência: defesa/recepção com pés bem abertos (além dos ombros),
+				# joelhos dobrados e tronco à frente.
+				_base_pronto(h, 0.05 + 0.11 * l, 0.26 + 0.2 * l)
 				for i in 2:
-					_a_pes[i].x *= 1.0 + 0.25 * l  # base mais aberta na defesa
+					_a_pes[i].x *= 1.0 + 0.45 * l  # base mais aberta na defesa
 			# Idle vivo: respira com o tronco, passa o peso de um pé para o outro, ombros mexem.
 			_a_incl += sin(_tempo * 2.2) * 0.02 * (1.0 - l)
 			_a_rolagem = sin(_tempo * 0.9) * 0.035 * (1.0 - l)
@@ -845,7 +847,7 @@ func _calcular_alvos(pose: Pose, dt: float) -> void:
 			for i in 2:
 				var si := -1.0 if i == 0 else 1.0
 				var neutra := Vector3(si * h * 0.13, h * 0.62 + respira, -h * 0.22)
-				var lida := Vector3(si * h * 0.16, h * 0.5, -h * 0.26)  # defesa: mãos baixas e abertas
+				var lida := Vector3(si * h * 0.17, h * 0.44, -h * 0.3)  # defesa: mãos baixas, à frente dos joelhos
 				if junto_rede:
 					lida = Vector3(si * h * 0.13, h * 0.8, -h * 0.13)  # bloqueio: mãos nos ombros
 				_a_maos_tronco[i] = neutra.lerp(lida, l)
@@ -896,7 +898,8 @@ func _calcular_alvos(pose: Pose, dt: float) -> void:
 			_a_pelve.z -= h * 0.04  # quadril projetado à frente = peito arqueado
 			_a_rolagem = 0.12 * s
 			var armado_d := Vector3(s * h * 0.18, h * 1.0, h * 0.12)
-			var armado_n := Vector3(-s * h * 0.12, h * 1.22, -h * 0.22)
+			# "Arco e flecha": o braço livre aponta alto para a bola, o de ataque fica armado atrás da cabeça.
+			var armado_n := Vector3(-s * h * 0.1, h * 1.34, -h * 0.3)
 			if _t_est < TEMPO_BRACADA:
 				# Braçada: as duas mãos saem de trás, passam baixas pela frente e sobem armadas.
 				_rigidez_maos = RIGIDEZ_RAPIDA * 1.3
@@ -920,7 +923,7 @@ func _calcular_alvos(pose: Pose, dt: float) -> void:
 				_no_ar(h, 0.12)
 			else:
 				_base_saque(h, s)
-			_a_incl = lerpf(-0.32, 0.45, smoothstep(0.1, 0.8, p))
+			_a_incl = lerpf(-0.32, 0.55 if pose.estado == Pose.Estado.BATIDA else 0.45, smoothstep(0.1, 0.8, p))
 			_a_torcao = lerpf(-0.65, 0.4, smoothstep(0.05, 0.7, p)) * s
 			# Chicote: o tronco arqueia para trás, depois dobra lateralmente sobre a bola.
 			_a_pelve.z -= h * 0.04 * (1.0 - smoothstep(0.1, 0.5, p))
@@ -935,7 +938,7 @@ func _calcular_alvos(pose: Pose, dt: float) -> void:
 			var contato := Vector3(s * h * 0.09, h * 1.4, -h * 0.16)
 			var fim := Vector3(-s * h * 0.06, h * 0.52, -h * 0.24)
 			_a_maos_tronco[_dom(s)] = _curva(armada, contato, fim, p, 0.35)
-			_a_maos_tronco[_ndom(s)] = Vector3(-s * h * 0.12, h * 1.22, -h * 0.22).lerp(
+			_a_maos_tronco[_ndom(s)] = Vector3(-s * h * 0.1, h * 1.34, -h * 0.3).lerp(
 				Vector3(-s * h * 0.08, h * 0.66, -h * 0.12), smoothstep(0.0, 0.5, p))
 		Pose.Estado.SALTO_BLOQUEIO:
 			_no_ar(h, 0.06)

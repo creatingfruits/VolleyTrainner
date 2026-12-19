@@ -53,7 +53,11 @@ extends Resource
 
 @export_group("Câmera")
 ## Balanço leve da cabeça ao correr (0 desliga).
-@export_range(0.0, 0.05, 0.001) var balanco_cabeca := 0.015
+@export_range(0.0, 0.05, 0.001) var balanco_cabeca := 0.024
+## Ao aterrissar a cabeça afunda este tanto (m) e volta (amortecimento das pernas).
+@export_range(0.0, 0.2, 0.005) var mergulho_aterrissagem := 0.08
+## Inclinação lateral da cabeça (graus) ao correr de lado, na velocidade lateral máxima.
+@export_range(0.0, 6.0, 0.1) var inclinacao_lateral := 2.0
 
 
 func altura_olhos() -> float:

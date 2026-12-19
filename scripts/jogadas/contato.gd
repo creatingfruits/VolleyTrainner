@@ -179,6 +179,9 @@ func _manchete(atleta: Atleta, fisica: FisicaBola, alvo: Vector3, q: float, apic
 func _toque(atleta: Atleta, fisica: FisicaBola, alvo: Vector3, q: float, res: Resultado) -> void:
 	var destino := alvo + _erro(q, cfg.erro_toque)
 	destino.y = fisica.raio()
+	# Levantamento (alvo do próprio lado): o erro não joga a bola colada/por cima da rede.
+	if not _alvo_do_outro_lado(atleta, alvo):
+		destino.z = float(atleta.lado) * maxf(destino.z * float(atleta.lado), cfg.dist_min_rede_levantamento)
 	var apice_base := cfg.apice_levantamento if opcoes_ataque == null or opcoes_ataque.apice < 0.0 else opcoes_ataque.apice
 	var ap := maxf(apice_base, fisica.posicao.y + 0.8)
 	# Toque no ar perto da rede, de frente para o outro lado = largada.

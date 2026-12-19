@@ -53,3 +53,4 @@ chance_saque_na_brecha = 0.5
 ataque_kmh = 80.0
 chance_golpe_corte = 0.12
 chance_golpe_meia = 0.1
+peso_jogada_chutada = 0.15

@@ -15,7 +15,9 @@ extends Resource
 
 @export_group("Toque / levantamento")
 @export var apice_levantamento := 5.0
-@export var erro_toque := 2.2
+@export var erro_toque := 1.6
+## O levantamento nunca é mirado mais perto da rede que isso (m): o erro não manda a bola por cima.
+@export var dist_min_rede_levantamento := 0.45
 ## Duração do contato no toque: perfeito ~0,03 s; ruim chega perto do limite de condução.
 @export var duracao_toque_min := 0.03
 @export var duracao_toque_max := 0.16

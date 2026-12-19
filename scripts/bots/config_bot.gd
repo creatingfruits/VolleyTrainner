@@ -96,6 +96,12 @@ enum PreferenciaBloqueio { SIMPLES, DUPLO, MISTO }
 ## Atacante mais longe que isso (m) da posição de ataque não está pronto para receber.
 @export var distancia_max_atacante_pronto := 6.5
 
+## Levantamento para o jogador humano: quanto (0–1) a bola é puxada para a faixa onde ele está,
+## margem da lateral (m) e ápice extra (m) para dar tempo da passada.
+@export_range(0.0, 1.0, 0.01) var puxar_levantamento_humano := 0.6
+@export var margem_levantamento_humano := 0.6
+@export var apice_extra_humano := 0.4
+
 @export_group("Levantador criativo")
 ## Ápices (m) das alturas de levantamento: rápida/baixa, média e alta.
 @export var apice_rapida := 4.1
@@ -138,6 +144,11 @@ enum PreferenciaBloqueio { SIMPLES, DUPLO, MISTO }
 @export var peso_jogada_ponta := 1.0
 @export var peso_jogada_meia := 0.0
 @export var peso_jogada_tempo := 0.0
+## Bola "chutada": levantamento rápido e tenso para a ponta, perto da antena (passe A/B, atacante
+## já perto do ponto). Peso relativo, ápice (m) e quanto (m) da lateral ela desce.
+@export var peso_jogada_chutada := 0.0
+@export var apice_chutada := 4.3
+@export var recuo_lateral_chutada := 0.5
 ## Quanto (m) a bola de meia entra da ponta para o meio da rede.
 @export var deslocamento_meia := 1.5
 ## Distância (m) do levantador ao ponto da bola de tempo (na frente ou nas costas dele).
