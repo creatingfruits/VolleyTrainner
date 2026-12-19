@@ -870,7 +870,8 @@ func _atualizar_camera_lenta() -> void:
 		armada = Atleta.Acao.NENHUMA
 	if armada == Atleta.Acao.ATAQUE:
 		alvo = controles_cfg.camera_lenta
-	elif (armada == Atleta.Acao.TOQUE or armada == Atleta.Acao.MANCHETE) and bola.ativa:
+	elif (armada == Atleta.Acao.TOQUE or armada == Atleta.Acao.MANCHETE) and bola.ativa \
+			and modo.contexto.fase == ContextoJogo.Fase.BOLA_EM_JOGO:
 		alvo = controles_cfg.camera_lenta_toque  # dá tempo de ajustar a mira da bola que chega
 	var passo := controles_cfg.transicao_camera_lenta * _dt_real
 	Engine.time_scale = move_toward(Engine.time_scale, alvo, passo)

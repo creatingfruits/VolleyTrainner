@@ -859,7 +859,10 @@ func _vigiar(dt: float) -> void:
 	_acao_anterior = jog.acao
 	# 7. Câmera lenta sem ataque armado (tempo real, porque a transição usa tempo real).
 	var agora_ms := Time.get_ticks_msec()
-	if Engine.time_scale < 0.99 and armada != Atleta.Acao.ATAQUE:
+	# Toque/manchete armados com a bola em jogo também usam câmera lenta (de propósito, v0.6).
+	var lenta_ok: bool = armada == Atleta.Acao.ATAQUE or ((armada == Atleta.Acao.TOQUE or armada == Atleta.Acao.MANCHETE) \
+		and jogo.modo.contexto.fase == ContextoJogo.Fase.BOLA_EM_JOGO and jog.estado != Atleta.Estado.CAIDO)
+	if Engine.time_scale < 0.99 and not lenta_ok:
 		if _ts_baixo_desde_ms < 0:
 			_ts_baixo_desde_ms = agora_ms
 		elif agora_ms - _ts_baixo_desde_ms > 800 and not _cont.get("ts_reportado", false):
