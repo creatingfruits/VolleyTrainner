@@ -193,7 +193,7 @@ func _criar_times() -> void:
 	for a in contexto.atletas:
 		a.preparar_cansaco(perfis)
 		if a != jogador or Sessao.autojogo:
-			var cfg_humor := config_bot if a == jogador else a.perfil.config_bot(config_bot, perfis)
+			var cfg_humor := config_bot if a == jogador else a.perfil.config_bot(config_bot, perfis, contexto.papel(a))
 			cerebros[a] = CerebroBot.new(a, contexto, cfg_humor, formacao)
 			contexto.configs_bot[a] = cfg_humor
 	jogador.controlado_por_bot = Sessao.autojogo

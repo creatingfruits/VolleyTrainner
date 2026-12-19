@@ -33,6 +33,26 @@ Foco em leitura de jogada, timing e decisão, com física, medidas e tempos do v
 
 O botão de ação pisca quando há uma jogada para fazer. Um **anel em volta da bola** mostra onde ela está e a distância até a sua mão (dourado = já dá para alcançar); com a bola fora da tela, uma seta aponta para ela.
 
+### Novidades da v0.12
+
+- **Atributos:** todo atleta tem altura (bloqueio e alcance), força (saque e ataque), pulo, velocidade
+  e fôlego. Os bots são sorteados a cada partida; o seu você monta em **MEU ATLETA** (menu ou
+  Configurações), dividindo os pontos entre os atributos.
+- **Humores:** o levantador pode ser PADRÃO, AGRESSIVO (passa e ataca de segunda nos buracos),
+  INSEGURO (levanta mais para quem acerta mais), TÁTICO (inventa jogadas), VELOZ ou CONSERVADOR;
+  os pontas podem ser CANHÃO, MALANDRO ou FRIO; o líbero, VOADOR ou LEITOR.
+- **Visual de cada um:** etiqueta com papel e humor (na cor do humor), faixa na cabeça na cor do humor,
+  cara de descanso diferente, tênis pela velocidade, meias pelo pulo e corpo mais largo pela força.
+  A tela **TIMES** (no começo da partida e na pausa) mostra o cartão de cada atleta.
+- **Cansaço:** quanto mais longo o rally, mais cansados (e lentos, e fracos) ficam todos; descansam
+  entre os pontos e entre os sets. Barra de **FÔLEGO** no canto da tela.
+- **Partidas de 1, 3 ou 5 sets** (menu ou Configurações > Partida).
+- **Levantador mais esperto:** passa de segunda quando vê um buraco grande, larga de leve quando
+  levanta pulando perto da rede e (agressivo) ataca a segunda bola.
+- **Bloqueio justo:** os bots usam a mesma "parede de mãos" do jogador.
+- **Líbero mergulha mais** nas bolas em que não chegaria correndo; bola que bate no bloqueio é
+  disputada pelos dois times; bola de meio chega a tempo para o atacante.
+
 ### Novidades da v0.11.1
 
 - **Bloqueio como antes:** segure AÇÃO na rede para carregar e solte para pular (sem pulo automático).

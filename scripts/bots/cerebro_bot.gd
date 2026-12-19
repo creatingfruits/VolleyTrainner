@@ -72,6 +72,9 @@ var _alvo_bola := Vector3.ZERO
 var _i_contato := -1
 var _yaw_plano := 0.0
 var _peixinho := false
+var _folga_interceptacao := 0.0  # sobra de tempo (s) da última interceptação achada
+## Altura (m) da mão no mergulho (Atleta.ponto_contato do PEIXINHO): onde o toque acontece.
+const ALTURA_MAO_PEIXINHO := 0.3
 var _levantar_para := -1
 var _ultimo_levantado := -1
 var _jogada_pendente := &""  # nome da jogada do último levantamento (diagnóstico)
@@ -724,6 +727,12 @@ func _escolher_interceptacao() -> void:
 			and _tentar_interceptar(Atleta.Acao.TOQUE):
 		return
 	if _tentar_interceptar(Atleta.Acao.MANCHETE):
+		# Quem gosta de mergulhar (líbero VOADOR) mergulha quando só chegaria "no limite".
+		if cfg.usar_peixinho and _folga_interceptacao < cfg.folga_prefere_peixinho:
+			var i_manchete := _i_contato
+			if not _tentar_peixinho():
+				_acao = Atleta.Acao.MANCHETE
+				_i_contato = i_manchete
 		return
 	if cfg.usar_peixinho and _tentar_peixinho():
 		return
@@ -747,9 +756,11 @@ func _tentar_interceptar(a: Atleta.Acao) -> bool:
 			var dif := absf(p.y - o.y)
 			if dif <= tol and dif < melhor_dif:
 				var q := Vector3(p.x - o.x, 0, p.z - o.z)
-				if _tempo_chegar_de(atleta, q) <= leitura.tempo(i) - _relogio - cfg.margem_chegada:
+				var folga := leitura.tempo(i) - _relogio - cfg.margem_chegada - _tempo_chegar_de(atleta, q)
+				if folga >= 0.0:
 					melhor = i
 					melhor_dif = dif
+					_folga_interceptacao = folga
 		i += 2
 	if melhor < 0:
 		return false
@@ -761,6 +772,10 @@ func _tentar_interceptar(a: Atleta.Acao) -> bool:
 func _tentar_peixinho() -> bool:
 	var c := atleta.config
 	var alcance := 0.45 + c.alcance_extra_peixinho + c.vel_peixinho * cfg.tempo_mergulho * 0.8
+	# Entre as amostras alcançáveis, a mais perto da altura da mão no mergulho (bola baixa,
+	# quase no chão): é onde o toque acontece de verdade.
+	var melhor := -1
+	var melhor_dif := INF
 	var i := leitura.indice(_relogio) + 1
 	while i < leitura.n:
 		var p := leitura.pos[i]
@@ -768,13 +783,18 @@ func _tentar_peixinho() -> bool:
 			var pos := atleta.posicao_fisica()
 			var falta := maxf(Vector2(p.x - pos.x, p.z - pos.z).length() - alcance, 0.0)
 			var t_corrida := _tempo_para_distancia(falta, c)
-			if t_corrida <= leitura.tempo(i) - _relogio - cfg.tempo_mergulho:
-				_acao = Atleta.Acao.PEIXINHO
-				_i_contato = i
-				_peixinho = true
-				return true
-		i += 2
-	return false
+			var dif := absf(p.y - ALTURA_MAO_PEIXINHO)
+			if t_corrida <= leitura.tempo(i) - _relogio - cfg.tempo_mergulho and dif < melhor_dif:
+				melhor = i
+				melhor_dif = dif
+		i += 1
+	if melhor < 0:
+		return false
+	_acao = Atleta.Acao.PEIXINHO
+	_i_contato = melhor
+	_peixinho = true
+	_contar("plano_peixinho")
+	return true
 
 
 func _alvo_bola_livre() -> Vector3:
@@ -1879,7 +1899,8 @@ func _executar_peixinho(p: Vector3, t_rest: float, dt: float) -> void:
 	var t_voo := maxf(dist - alcance0, 0.0) / c.vel_peixinho
 	if atleta.acao == Atleta.Acao.NENHUMA and (t_rest <= t_voo + dt or t_rest <= 0.05):
 		atleta.direcao_desejada = dir
-		atleta.iniciar_acao(Atleta.Acao.PEIXINHO)
+		if atleta.iniciar_acao(Atleta.Acao.PEIXINHO):
+			_contar("mergulhou")
 		return
 	# Antes: fica a uma distância boa para o mergulho (nem colado, nem longe demais).
 	_mover_para(p - dir * (alcance0 + c.vel_peixinho * cfg.tempo_mergulho * 0.5), dt, _yaw_para(d))

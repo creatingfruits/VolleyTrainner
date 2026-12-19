@@ -344,3 +344,5 @@ enum PreferenciaBloqueio { SIMPLES, DUPLO, MISTO }
 ## custo de ir na bola quando só chega mergulhando (ele "voa" mais que os outros).
 @export var altura_max_peixinho := 0.75
 @export var bonus_custo_peixinho := 0.2
+## Mergulha em vez de correr para a manchete quando a sobra de tempo é menor que isto (s).
+@export var folga_prefere_peixinho := 0.0

@@ -137,10 +137,16 @@ func fator_desgaste(cfg: ConfigPerfis) -> float:
 
 
 ## Ajustes do humor no ConfigBot (devolve uma cópia; o original do nível fica intacto).
-func config_bot(base: ConfigBot, cfg: ConfigPerfis) -> ConfigBot:
-	if not cfg.ajustes_humor.has(String(humor)):
+func config_bot(base: ConfigBot, cfg: ConfigPerfis, papel := -1) -> ConfigBot:
+	var libero := papel == ContextoJogo.Papel.LIBERO
+	if not cfg.ajustes_humor.has(String(humor)) and not libero:
 		return base
 	var c: ConfigBot = base.duplicate()
+	if libero:
+		# Todo líbero mergulha mais que os outros nas bolas em que chegaria no limite.
+		c.folga_prefere_peixinho = maxf(c.folga_prefere_peixinho, cfg.folga_peixinho_libero)
+	if not cfg.ajustes_humor.has(String(humor)):
+		return c
 	var ajustes: Dictionary = cfg.ajustes_humor[String(humor)]
 	for k: String in ajustes:
 		var multiplica := k.begins_with("*")

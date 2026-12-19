@@ -30,11 +30,11 @@ extends Resource
 @export_group("Cansaço")
 ## Quanto cansa (0–1) por segundo de rally, por segundo correndo no máximo, por salto e por mergulho.
 @export var cansaco_por_s := 0.010
-@export var cansaco_corrida_por_s := 0.022
-@export var cansaco_por_salto := 0.035
+@export var cansaco_corrida_por_s := 0.016
+@export var cansaco_por_salto := 0.03
 @export var cansaco_por_mergulho := 0.05
 ## Fração do cansaço que passa entre um rally e outro, e entre sets.
-@export_range(0.0, 1.0, 0.01) var recuperacao_ponto := 0.5
+@export_range(0.0, 1.0, 0.01) var recuperacao_ponto := 0.6
 @export_range(0.0, 1.0, 0.01) var recuperacao_set := 0.8
 ## Perda máxima (com cansaço 1) na velocidade, no salto e na força.
 @export_range(0.0, 0.6, 0.01) var perda_velocidade := 0.18
@@ -42,6 +42,10 @@ extends Resource
 @export_range(0.0, 0.6, 0.01) var perda_forca := 0.15
 ## A partir deste cansaço aparece o suor e o rosto cansado.
 @export_range(0.0, 1.0, 0.01) var cansaco_visivel := 0.35
+
+@export_group("Líbero")
+## Todo líbero mergulha em vez de correr quando a sobra de tempo é menor que isto (s).
+@export var folga_peixinho_libero := 0.12
 
 @export_group("Humores")
 ## Ajustes no ConfigBot de cada humor (nome do humor -> {propriedade: valor}). Chave com "*" na
@@ -64,6 +68,6 @@ extends Resource
 		"chance_golpe_corte": 0.3, "chance_golpe_meia": 0.2, "disfarce_sinais": 0.7, "chance_efeito_lado": 0.3},
 	"FRIO": {"peso_forca_media": 2.0, "peso_forca_forte": 0.6, "margem_linhas_ataque": 1.2,
 		"*erro_leitura": 0.8, "peso_diagonal": 1.5},
-	"VOADOR": {"usar_peixinho": true, "altura_max_peixinho": 1.0, "bonus_custo_peixinho": 0.35, "*tempo_mergulho": 0.8},
+	"VOADOR": {"usar_peixinho": true, "folga_prefere_peixinho": 0.3, "altura_max_peixinho": 1.0, "bonus_custo_peixinho": 0.35, "*tempo_mergulho": 0.8},
 	"LEITOR": {"*erro_leitura": 0.6, "peso_leitura_sinal": 0.95, "*tempo_reacao": 0.85},
 }

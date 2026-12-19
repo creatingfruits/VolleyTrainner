@@ -1,12 +1,12 @@
 ## Auditoria de uma partida só de bots: confere se placar, árbitro e estatísticas batem entre si
 ## (saques = rallies, aces/erros de saque = pontos com esse motivo, quatro toques, sacador
 ## que só muda quando o time recupera o saque...). Imprime cada problema achado.
-## Uso: godot --headless --path . -s res://tools/auditar_partida.gd -- [partidas]
+## Uso (sets opcional: 1, 3 ou 5): godot --headless --path . -s res://tools/auditar_partida.gd -- [partidas]
 ## Sai com código 1 se achar alguma incoerência.
 extends SceneTree
 
 const ACELERACAO := 8.0
-const TEMPO_MAX_JOGO := 900.0
+const TEMPO_MAX_JOGO := 2700.0
 
 var _problemas := PackedStringArray()
 
@@ -22,8 +22,17 @@ func _initialize() -> void:
 func _rodar() -> void:
 	var args := OS.get_cmdline_user_args()
 	var partidas := int(args[0]) if args.size() > 0 else 1
+	# 2º argumento opcional: sets da partida (1, 3 ou 5). A partida lê das preferências salvas,
+	# então grava a escolha e devolve a antiga no fim.
+	Sessao.carregar_preferencias()
+	var sets_antes := Sessao.sets_partida
+	if args.size() > 1:
+		Sessao.definir("sets_partida", Sessao.OPCOES_SETS.find(int(args[1])))
+		Sessao.salvar_preferencias()
 	for i in partidas:
 		await _uma_partida(i)
+	Sessao.definir("sets_partida", Sessao.OPCOES_SETS.find(sets_antes))
+	Sessao.salvar_preferencias()
 	for p in _problemas:
 		print("PROBLEMA: " + p)
 	print("%d problema(s)" % _problemas.size())

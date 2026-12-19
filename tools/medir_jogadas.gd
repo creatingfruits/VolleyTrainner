@@ -54,8 +54,21 @@ func _rodar() -> void:
 			elif lado_ult == _lado:
 				_s(_pendente)["erro_ataque"] += 1
 		_pendente = &"")
+	var cansaco_max := 0.0
+	var soma_cansaco := 0.0
+	var amostras := 0
+	var dificuldade := int(args[1]) if args.size() > 1 else Sessao.dificuldade
+	if dificuldade != Sessao.dificuldade:
+		push_warning("dificuldade só vale antes de criar a cena")
 	while modo.tempo < segundos:
 		await physics_frame
+		if modo.contexto.fase == ContextoJogo.Fase.BOLA_EM_JOGO:
+			for a in modo.contexto.atletas:
+				cansaco_max = maxf(cansaco_max, a.cansaco)
+				soma_cansaco += a.cansaco
+				amostras += 1
+	print("cansaço: médio %.2f · máximo %.2f" % [soma_cansaco / maxf(amostras, 1), cansaco_max])
+	print("placar: ", modo.placar.texto_placar())
 	for k in _stats:
 		print(k, ": ", _stats[k])
 	var cont := {}
