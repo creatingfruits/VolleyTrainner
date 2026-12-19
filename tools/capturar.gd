@@ -73,6 +73,15 @@ func _fotos_partida(saida: String) -> void:
 	for i in 6:
 		await process_frame
 	_salvar(saida + "/16_configuracoes_som.png")
+	cena._tela_config._mostrar_aba(TelaConfiguracoes.ABA_ATLETA)
+	for i in 6:
+		await process_frame
+	_salvar(saida + "/17_meu_atleta.png")
+	cena._fechar_sobrepostas()
+	cena._abrir_times(false)
+	for i in 6:
+		await process_frame
+	_salvar(saida + "/18_times.png")
 	cena._fechar_sobrepostas()
 	cena.continuar()
 	cena.queue_free()

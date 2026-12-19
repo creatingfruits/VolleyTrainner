@@ -85,7 +85,9 @@ func configurar(m: Modo4x4, j: AtletaJogador, b: Bola, q: ConfigQuadra, p: Pipel
 		a.add_child(anel)
 		var nosso := a.lado == jogador.lado
 		anel.configurar(DesenhoChao.COR_OURO if nosso else DesenhoChao.COR_CORAL,
-			SIGLAS[modo.contexto.papel(a)] if nosso else "")
+			SIGLAS[modo.contexto.papel(a)])
+		if a.perfil != null:
+			anel.configurar_humor(PerfilAtleta.nome_humor(a.perfil.humor), PerfilAtleta.cor_humor(a.perfil.humor))
 		var balao := BalaoFala.new()
 		a.add_child(balao)
 		_baloes[a] = balao

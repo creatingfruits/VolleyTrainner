@@ -325,3 +325,22 @@ enum PreferenciaBloqueio { SIMPLES, DUPLO, MISTO }
 @export var chance_levantar_pulando := 0.0
 @export var carga_salto_levante := 0.5
 @export var distancia_max_levante_pulando := 3.5
+
+@export_group("Levantador esperto e humores")
+## Levantando no ar perto da rede: chance de, em vez de levantar, largar a bola de leve para o
+## outro lado (cai rápido no chão). Sobe quando a frente adversária está vazia.
+@export_range(0.0, 1.0, 0.01) var chance_largada_no_ar := 0.06
+## Bola de segunda: distância (m) do defensor mais perto que já conta como "buraco" e o
+## multiplicador máximo da chance quando o buraco é grande.
+@export var vazio_segunda_m := 2.5
+@export var fator_max_vazio_segunda := 2.5
+## Profundidade (m da rede) da largada/segunda curta no campo adversário.
+@export var largada_z := Vector2(0.9, 3.0)
+## Humor AGRESSIVO: chance de atacar a segunda bola (cortada) em vez de largar.
+@export_range(0.0, 1.0, 0.01) var chance_atacar_segunda := 0.0
+## Peso do aproveitamento de cada atacante na distribuição (levantador INSEGURO usa mais).
+@export var peso_eficiencia := 0.6
+## Peixinho: bola até esta altura (m) ainda dá para mergulhar, e o líbero ganha este bônus no
+## custo de ir na bola quando só chega mergulhando (ele "voa" mais que os outros).
+@export var altura_max_peixinho := 0.75
+@export var bonus_custo_peixinho := 0.2

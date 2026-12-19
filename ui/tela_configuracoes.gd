@@ -8,7 +8,9 @@ signal fechar
 ## Uma preferência mudou (chave de `Sessao.CHAVES`): quem está jogando aplica na hora.
 signal mudou(chave: String)
 
-const ABAS := ["GRÁFICOS", "CÂMERA", "SOM", "CONTROLES"]
+const ABAS := ["GRÁFICOS", "CÂMERA", "SOM", "CONTROLES", "PARTIDA", "MEU ATLETA"]
+const ABA_PARTIDA := 4
+const ABA_ATLETA := 5
 ## Linhas de cada aba: [chave, rótulo, tipo, extra]. Tipos: "chave" (liga/desliga),
 ## "barra" ([mín, máx, passo]) e "opcoes" (lista de nomes).
 const LINHAS := [
@@ -36,12 +38,27 @@ const LINHAS := [
 		["vibracao", "Vibrar nos impactos fortes", "chave", null],
 		["botoes_avancados", "Botões de golpe e altura (avançado)", "chave", null],
 	],
+	[
+		["sets_partida", "Tamanho da partida (vale na próxima)", "opcoes", Sessao.NOMES_SETS],
+	],
+	[
+		["atleta_altura", "ALTURA · bloqueio e alcance", "barra", [1.6, 2.1, 0.01]],
+		["atleta_forca", "FORÇA · saque e ataque", "barra", [0.0, 1.0, 0.05]],
+		["atleta_pulo", "PULO · altura do salto", "barra", [0.0, 1.0, 0.05]],
+		["atleta_velocidade", "VELOCIDADE · corrida", "barra", [0.0, 1.0, 0.05]],
+		["atleta_folego", "FÔLEGO · cansa menos nos rallies longos", "barra", [0.0, 1.0, 0.05]],
+	],
 ]
-const LARGURA_CARTAO := 900.0
+const LARGURA_CARTAO := 960.0
 const ALTURA_LISTA := 380.0
 const LARGURA_ROTULO := 430.0
 
 var _aba := 0
+## Aba que abre primeiro (o botão MEU ATLETA do menu abre direto na aba do atleta).
+var aba_inicial := 0
+## Rótulos dos valores das barras (para atualizar os outros atributos quando um muda).
+var _rotulos_valor := {}
+var _info_pontos: Label
 var _botoes_aba: Array[Button] = []
 var _lista: VBoxContainer
 ## Para os testes: chave -> controle que a edita.
@@ -68,8 +85,8 @@ func _ready() -> void:
 	abas.alignment = BoxContainer.ALIGNMENT_CENTER
 	abas.add_theme_constant_override("separation", 10)
 	for i in ABAS.size():
-		var b := TemaUI.botao(ABAS[i], 22)
-		b.custom_minimum_size.x = 190
+		var b := TemaUI.botao(ABAS[i], 18)
+		b.custom_minimum_size.x = 128
 		b.pressed.connect(_mostrar_aba.bind(i))
 		abas.add_child(b)
 		_botoes_aba.append(b)
@@ -95,7 +112,7 @@ func _ready() -> void:
 	ok.pressed.connect(fechar_tela)
 	rodape.add_child(ok)
 	coluna.add_child(rodape)
-	_mostrar_aba(0)
+	_mostrar_aba(aba_inicial)
 
 
 func _mostrar_aba(i: int) -> void:
@@ -105,8 +122,15 @@ func _mostrar_aba(i: int) -> void:
 	for filho in _lista.get_children():
 		filho.queue_free()
 	controles_por_chave.clear()
+	_rotulos_valor.clear()
+	_info_pontos = null
+	if i == ABA_ATLETA:
+		_info_pontos = TemaUI.rotulo("", 20, TemaUI.COR_FRACO)
+		_info_pontos.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_lista.add_child(_info_pontos)
 	for linha in LINHAS[i]:
 		_lista.add_child(_criar_linha(linha))
+	_atualizar_atributos()
 
 
 func _criar_linha(linha: Array) -> Control:
@@ -140,7 +164,11 @@ func _criar_linha(linha: Array) -> Control:
 			s.value_changed.connect(func(v: float):
 				Sessao.definir(chave, v)
 				valor.text = _texto_valor(chave, v)
+				_atualizar_atributos()
 				mudou.emit(chave))
+			_rotulos_valor[chave] = valor
+			if PerfilAtleta.CORES_ATRIBUTO.has(chave.trim_prefix("atleta_")):
+				r.add_theme_color_override("font_color", PerfilAtleta.CORES_ATRIBUTO[chave.trim_prefix("atleta_")])
 			caixa.add_child(s)
 			caixa.add_child(valor)
 			controles_por_chave[chave] = s
@@ -176,9 +204,28 @@ func _pintar_opcoes(botoes: Array[Button], escolhido: int) -> void:
 		TemaUI.pintar(botoes[k], k == escolhido)
 
 
-## Volumes e escalas aparecem em porcentagem.
-func _texto_valor(_chave: String, v: float) -> String:
+## Volumes e escalas aparecem em porcentagem; altura em metros; atributos de 0 a 100.
+func _texto_valor(chave: String, v: float) -> String:
+	if chave == "atleta_altura":
+		return ("%.2f m" % v).replace(".", ",")
+	if chave.begins_with("atleta_"):
+		return str(roundi(v * 100.0))
 	return "%d%%" % roundi(v * 100.0)
+
+
+## Os atributos dividem um total de pontos: quando um sobe, os outros descem (mostra na hora).
+func _atualizar_atributos() -> void:
+	if _info_pontos == null:
+		return
+	var soma := 0.0
+	for k in ["atleta_forca", "atleta_pulo", "atleta_velocidade", "atleta_folego"]:
+		var v := float(Sessao._ler(k))
+		soma += v
+		if controles_por_chave.has(k):
+			(controles_por_chave[k] as Range).set_value_no_signal(v)
+			_rotulos_valor[k].text = _texto_valor(k, v)
+	var livres := roundi((Sessao.PONTOS_ATRIBUTOS - soma) * 100.0)
+	_info_pontos.text = "Distribua os pontos do seu atleta (livres: %d). Subir um atributo no máximo tira dos outros." % maxi(livres, 0)
 
 
 func _restaurar() -> void:

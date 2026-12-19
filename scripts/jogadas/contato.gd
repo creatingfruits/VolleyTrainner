@@ -93,9 +93,9 @@ func _init(contato: ConfigContato, bola: ConfigBola, quadra: ConfigQuadra, semen
 
 ## Qualidade 0–1 do contato se a bola estiver na zona; -1 se estiver fora.
 func qualidade(atleta: Atleta, a: Atleta.Acao, pos_bola: Vector3) -> float:
-	# A "parede de mãos" vale para quem tem alcance extra de bloqueio (o jogador humano); os bots
-	# seguem com a zona redonda de sempre (equilíbrio das partidas entre bots).
-	if a == Atleta.Acao.BLOQUEIO and atleta.alcance_extra_bloqueio > 0.0:
+	# Bloqueio: a mesma "parede de mãos" para todos (jogador e bots), para ficar justo. O jogador
+	# só tem um pouco de folga a mais (alcance_extra_bloqueio) por jogar em 1ª pessoa.
+	if a == Atleta.Acao.BLOQUEIO:
 		return _qualidade_bloqueio(atleta, pos_bola)
 	var d := pos_bola.distance_to(atleta.ponto_contato(a))
 	var r := atleta.raio_contato(a)

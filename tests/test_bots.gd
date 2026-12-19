@@ -57,6 +57,10 @@ func _virou_ataque(sim: SimuladorRally) -> bool:
 	for c in sim.cruzamentos:
 		if c[0] > t[2].tempo and c[1] == -1:
 			return true
+	# Ataque que o bloqueio adversário pegou antes de cruzar também foi construído.
+	for x in t:
+		if x.tempo > t[2].tempo and x.atleta.lado == -1 and x.acao == Atleta.Acao.BLOQUEIO:
+			return true
 	return false
 
 

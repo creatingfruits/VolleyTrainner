@@ -7,6 +7,8 @@ extends Node
 signal mensagem(texto: String, duracao: float)
 signal placar_mudou(texto: String)
 signal partida_acabou(resumo: Dictionary)
+## Um set terminou numa partida de 3 ou 5 (placar de sets do ponto de vista do jogador).
+signal set_acabou(vencedor: int, sets_nosso: int, sets_deles: int)
 signal contato_feito(atleta: Atleta, acao: Atleta.Acao, qualidade: float)
 ## Jogadas que merecem som/efeito/animação especial. `tipo` (StringName):
 ##   &"finta" (toque macio por cima do bloqueio), &"cortada_forte", &"bloqueio_ponto" (bloqueio fechado,
@@ -24,6 +26,8 @@ const LADO_JOGADOR := 1
 ## Pausas (s) entre os momentos do rally.
 const PAUSA_PONTO := 2.2
 const PAUSA_PREPARACAO := 1.6
+## Pausa (s) depois do ponto que fecha um set.
+const PAUSA_FIM_SET := 4.0
 ## Atraso máximo (s) da comemoração/lamento de cada atleta depois do ponto (reação em cascata).
 const ATRASO_MAX_REACAO_S := 0.25
 ## Quanto tempo (s) fica o aviso de que o jogador apertou cedo demais.
@@ -60,6 +64,10 @@ var regras: ConfigRegras
 var contato_cfg: ConfigContato
 var formacao: Formacao4x4
 var config_bot: ConfigBot
+## Atributos, humores e cansaço dos atletas.
+var perfis: ConfigPerfis
+## Último atacante do rally (para o aproveitamento que o levantador INSEGURO usa).
+var _ultimo_atacante: Atleta
 
 var contexto := ContextoJogo.new()
 var arbitro: Arbitro
@@ -91,6 +99,7 @@ var golpe_automatico := true
 var altura_automatica := true
 
 var _pausa := 0.0
+var _pausa_extra_set := false
 var _proxima_fase := ContextoJogo.Fase.PREPARANDO_SAQUE
 var _mundo: Node
 ## Carregando o saque do jogador: true depois de lançar a bola.
@@ -138,7 +147,9 @@ func configurar(mundo: Node, cfg_quadra: ConfigQuadra, cfg_bola: ConfigBola, jog
 	jogador = jogador_atleta
 	bola = a_bola
 	bola.passo_automatico = false
-	regras = load(Sessao.regras_caminho)
+	regras = (load(Sessao.regras_caminho) as ConfigRegras).duplicate()
+	regras.sets_para_vencer = (Sessao.sets_partida + 1) / 2  # melhor de 1, 3 ou 5
+	perfis = load("res://data/perfis_padrao.tres")
 	contato_cfg = load("res://data/contato_padrao.tres")
 	formacao = load("res://data/formacao_4x4.tres")
 	config_bot = load(DIFICULDADES[Sessao.dificuldade])
@@ -147,6 +158,7 @@ func configurar(mundo: Node, cfg_quadra: ConfigQuadra, cfg_bola: ConfigBola, jog
 	placar = Placar.new(regras, LADO_JOGADOR)
 	arbitro.ponto.connect(_ao_ponto)
 	placar.partida_terminada.connect(_ao_fim_partida)
+	placar.set_terminado.connect(_ao_fim_set)
 	contexto.quadra = quadra
 	contexto.regras = regras
 	contexto.fisica = bola.fisica
@@ -174,15 +186,24 @@ func _criar_times() -> void:
 			contexto.atletas.append(a)
 			contexto.papeis[id] = papel
 			id += 1
+	# Jogador: atributos escolhidos nas configurações (cópia do corpo, o arquivo fica intacto).
+	jogador.config = jogador.config.duplicate()
+	jogador.perfil = PerfilAtleta.do_jogador()
+	jogador.perfil.aplicar(jogador.config, perfis, true)
 	for a in contexto.atletas:
+		a.preparar_cansaco(perfis)
 		if a != jogador or Sessao.autojogo:
-			cerebros[a] = CerebroBot.new(a, contexto, config_bot, formacao)
+			var cfg_humor := config_bot if a == jogador else a.perfil.config_bot(config_bot, perfis)
+			cerebros[a] = CerebroBot.new(a, contexto, cfg_humor, formacao)
+			contexto.configs_bot[a] = cfg_humor
 	jogador.controlado_por_bot = Sessao.autojogo
 	# No modo Assistir ninguém está em 1ª pessoa: o atleta do "jogador" também precisa de corpo.
 	if Sessao.modo_assistir and not corpos.has(jogador):
 		var corpo := CorpoAtleta.new()
 		jogador.add_child(corpo)
-		corpo.configurar(jogador.config, _aparencia(jogador.lado, Sessao.papel_jogador, jogador.id_jogador))
+		var ap_j := _aparencia(jogador.lado, Sessao.papel_jogador, jogador.id_jogador)
+		jogador.perfil.aplicar_aparencia(ap_j, perfis)
+		corpo.configurar(jogador.config, ap_j)
 		corpo.criar_oclusores()
 		corpos[jogador] = corpo
 	# O cérebro define limites próprios; os do jogo (rede e invasão) valem por cima.
@@ -192,12 +213,16 @@ func _criar_times() -> void:
 
 func _criar_bot(lado: int, papel: int, id: int) -> Atleta:
 	var a := Atleta.new()
+	a.perfil = PerfilAtleta.sortear(papel, perfis, 5000 + id * 31 + Sessao.dificuldade + Sessao.semente_partida * 97)
 	a.config = _config_bot_atleta(papel, id)
+	a.perfil.aplicar(a.config, perfis, false, papel)
 	a.alcance_extra_ataque = config_bot.alcance_extra_ataque_bot
 	_mundo.add_child(a)
 	var corpo := CorpoAtleta.new()
 	a.add_child(corpo)
-	corpo.configurar(a.config, _aparencia(lado, papel, id))
+	var ap := _aparencia(lado, papel, id)
+	a.perfil.aplicar_aparencia(ap, perfis)
+	corpo.configurar(a.config, ap)
 	corpo.criar_oclusores()
 	corpos[a] = corpo
 	return a
@@ -208,14 +233,7 @@ func _config_bot_atleta(papel: int, id: int) -> ConfigAtleta:
 	var c := ConfigAtleta.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1000 + id
-	match papel:
-		ContextoJogo.Papel.LEVANTADOR: c.altura = rng.randf_range(1.74, 1.86)
-		ContextoJogo.Papel.LIBERO: c.altura = rng.randf_range(1.66, 1.78)
-		_: c.altura = rng.randf_range(1.80, 1.94)
-	# Atacantes saltam mais (0,58–0,75 m de impulsão parada; a passada soma até +22%).
-	match papel:
-		ContextoJogo.Papel.LEVANTADOR, ContextoJogo.Papel.LIBERO: c.impulsao = rng.randf_range(0.48, 0.62)
-		_: c.impulsao = rng.randf_range(0.58, 0.75)
+	# Altura e impulsão vêm do perfil sorteado (PerfilAtleta.aplicar).
 	# Passada de verdade: a "pisada" final é curta e o corpo não freia tanto antes de subir.
 	c.tempo_carga_max = config_bot.tempo_carga_bot
 	c.fator_vel_carregando = config_bot.fator_vel_carregando_bot
@@ -340,6 +358,9 @@ func _physics_process(dt: float) -> void:
 		cerebros[a].atualizar(dt)
 	for a in contexto.atletas:
 		a.passo(dt)
+	if arbitro.rally_ativo and contexto.fase == ContextoJogo.Fase.BOLA_EM_JOGO:
+		for a in contexto.atletas:
+			a.desgastar(dt)  # quanto mais longo o rally, mais cansados
 	if contexto.fase == ContextoJogo.Fase.SAQUE and not bola.ativa:
 		bola.segurar(_mao_do_sacador())
 	bola.avancar(dt)
@@ -741,6 +762,9 @@ func _aplicar_contato(a: Atleta) -> void:
 	contexto.lado_posse = a.lado
 	contexto.ultimo_toque = a
 	contexto.tipo_ultimo_toque = _res.acao
+	if _res.acao == Atleta.Acao.ATAQUE:
+		_ultimo_atacante = a
+		contexto.registrar_ataque(a)
 	contexto.qualidade_ultimo_toque = _res.qualidade
 	if a.lado != jogador.lado:
 		escolha_levantamento = -1  # a bola foi para o outro lado: a escolha antiga não vale mais
@@ -1061,6 +1085,15 @@ func _ao_ponto(vencedor: int, motivo: int, descricao: String) -> void:
 	_tocar(SomJogo.APITO_CURTO, POS_ARBITRO, 1.0)
 	if som != null:
 		som.tocar_2d(SomJogo.PONTO if vencedor == LADO_JOGADOR else SomJogo.PONTO_PERDIDO)
+	# Aproveitamento do último atacante: ponto do time dele ou erro (bola dele que não voltou).
+	if _ultimo_atacante != null:
+		if vencedor == _ultimo_atacante.lado:
+			contexto.registrar_resultado_ataque(_ultimo_atacante, true)
+		elif contexto.ultimo_toque == _ultimo_atacante or arbitro.ultimo_tipo == Arbitro.Tipo.BLOQUEIO:
+			contexto.registrar_resultado_ataque(_ultimo_atacante, false)
+		_ultimo_atacante = null
+	for at in contexto.atletas:
+		at.recuperar(perfis.recuperacao_ponto)  # respira entre um rally e outro
 	placar.registrar_ponto(vencedor)
 	placar_mudou.emit(placar.texto_placar())
 	ponto_marcado.emit(vencedor, motivo, descricao, arbitro.ultimo_tipo, arbitro.ultimo_lado,
@@ -1082,7 +1115,24 @@ func _ao_ponto(vencedor: int, motivo: int, descricao: String) -> void:
 	elif autojogo_sem_interface():
 		mensagem.emit(descricao, PAUSA_PONTO)
 	_pausa = PAUSA_PONTO
+	if _pausa_extra_set:
+		_pausa = PAUSA_FIM_SET
+		_pausa_extra_set = false
 	_proxima_fase = ContextoJogo.Fase.PREPARANDO_SAQUE
+
+
+## Fim de set (partida de 3 ou 5): descanso maior, aviso e troca do primeiro saque.
+func _ao_fim_set(vencedor: int, sets: Vector2i) -> void:
+	if placar.terminada:
+		return
+	for at in contexto.atletas:
+		at.recuperar(perfis.recuperacao_set)
+	var nosso := sets.x if LADO_JOGADOR == Arbitro.LADO_A else sets.y
+	var deles := sets.y if LADO_JOGADOR == Arbitro.LADO_A else sets.x
+	var quem := "Seu time" if vencedor == LADO_JOGADOR else "O adversário"
+	mensagem.emit("Fim do set! %s venceu · sets %d x %d" % [quem, nosso, deles], PAUSA_FIM_SET)
+	set_acabou.emit(vencedor, nosso, deles)
+	_pausa_extra_set = true
 
 
 func _ao_fim_partida(vencedor: int) -> void:
@@ -1174,6 +1224,7 @@ func _sons_do_passo() -> void:
 func _process(dt: float) -> void:
 	for a in corpos:
 		var c: CorpoAtleta = corpos[a]
+		c.cansaco = a.cansaco
 		c.rotation.y = deg_to_rad(a.yaw)
 		a.pose.olhar_para = bola.fisica.posicao if a.pose.olhar_para == Vector3.ZERO else a.pose.olhar_para
 		c.aplicar_pose(a.pose, dt)

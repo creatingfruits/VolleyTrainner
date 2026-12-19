@@ -14,3 +14,9 @@ extends Resource
 @export_range(0, 4) var estilo_cabelo := 0
 @export var joelheiras := true
 @export var meias_longas := false
+## Faixa na cabeça na cor do humor (alfa 0 = sem faixa).
+@export var cor_faixa := Color(0, 0, 0, 0)
+## Largura do corpo (1 = normal; os fortes ficam mais largos).
+@export_range(0.8, 1.3, 0.01) var largura := 1.0
+## Humor do atleta (PerfilAtleta.HUMORES): muda a cara de "descanso" do rosto.
+@export var humor := &""

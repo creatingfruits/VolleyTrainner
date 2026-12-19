@@ -44,13 +44,31 @@ static var mostrar_fps := false
 ## o golpe e a altura saem da mira (menos botões na tela).
 static var botoes_avancados := false
 
+## Semente dos perfis sorteados dos bots (o menu sorteia uma nova a cada JOGAR/ASSISTIR;
+## 0 = times fixos, usados pelos testes). Diferente de 0 também mostra a tela TIMES no começo.
+static var semente_partida := 0
+## Partida: quantos sets (1, 3 ou 5 — melhor de). Vale para a próxima partida.
+static var sets_partida := 1
+## Atributos do atleta do jogador (aba MEU ATLETA): altura em metros e o resto de 0 a 1.
+static var atleta_altura := 1.80
+static var atleta_forca := 0.5
+static var atleta_pulo := 0.5
+static var atleta_velocidade := 0.5
+static var atleta_folego := 0.5
+## Pontos para distribuir: a soma de força, pulo, velocidade e fôlego não passa disto
+## (quem quer muita força abre mão de outra coisa). 4 × 0,5 = 2,0 é o padrão equilibrado.
+const PONTOS_ATRIBUTOS := 2.4
+const OPCOES_SETS := [1, 3, 5]
+const NOMES_SETS := ["1 SET", "MELHOR DE 3", "MELHOR DE 5"]
+
 ## Onde as preferências ficam salvas no aparelho.
 const ARQUIVO_CONFIG := "user://config.cfg"
 const SECAO := "ajustes"
 ## Nome no arquivo -> variável (todas as preferências salvas).
 const CHAVES := ["ajudas_visuais", "qualidade", "efeitos_visuais", "tremor_camera", "camera_lenta",
 	"balanco_camera", "volume_geral", "volume_efeitos", "volume_voz", "volume_ambiente",
-	"sensibilidade", "inverter_y", "tamanho_botoes", "vibracao", "mostrar_fps", "botoes_avancados"]
+	"sensibilidade", "inverter_y", "tamanho_botoes", "vibracao", "mostrar_fps", "botoes_avancados",
+	"sets_partida", "atleta_altura", "atleta_forca", "atleta_pulo", "atleta_velocidade", "atleta_folego"]
 ## Fator de resolução do visual pixelado por qualidade (maior = mais leve e mais pixelado).
 const FATOR_RESOLUCAO_POR_QUALIDADE := [4, 3, 2]
 const NOMES_QUALIDADE := ["LEVE", "EQUILIBRADA", "BONITA"]
@@ -83,6 +101,12 @@ static func _ler(k: String) -> Variant:
 		"vibracao": return vibracao
 		"mostrar_fps": return mostrar_fps
 		"botoes_avancados": return botoes_avancados
+		"sets_partida": return OPCOES_SETS.find(sets_partida)
+		"atleta_altura": return atleta_altura
+		"atleta_forca": return atleta_forca
+		"atleta_pulo": return atleta_pulo
+		"atleta_velocidade": return atleta_velocidade
+		"atleta_folego": return atleta_folego
 	return null
 
 
@@ -104,6 +128,39 @@ static func definir(k: String, v: Variant) -> void:
 		"vibracao": vibracao = bool(v)
 		"mostrar_fps": mostrar_fps = bool(v)
 		"botoes_avancados": botoes_avancados = bool(v)
+		"sets_partida": sets_partida = OPCOES_SETS[clampi(int(v), 0, OPCOES_SETS.size() - 1)]
+		"atleta_altura": atleta_altura = clampf(float(v), 1.6, 2.1)
+		"atleta_forca", "atleta_pulo", "atleta_velocidade", "atleta_folego":
+			_definir_atributo(k, clampf(float(v), 0.0, 1.0))
+
+
+## Muda um atributo e, se a soma passar do limite, tira o excesso dos outros (por igual).
+static func _definir_atributo(k: String, v: float) -> void:
+	var nomes := ["atleta_forca", "atleta_pulo", "atleta_velocidade", "atleta_folego"]
+	var valores := {"atleta_forca": atleta_forca, "atleta_pulo": atleta_pulo,
+		"atleta_velocidade": atleta_velocidade, "atleta_folego": atleta_folego}
+	valores[k] = v
+	var excesso := 0.0
+	for n in nomes:
+		excesso += valores[n]
+	excesso -= PONTOS_ATRIBUTOS
+	var outros := nomes.filter(func(n): return n != k)
+	var guarda := 0
+	while excesso > 0.0001 and guarda < 8:
+		guarda += 1
+		var com_sobra: Array = outros.filter(func(n): return valores[n] > 0.0)
+		if com_sobra.is_empty():
+			valores[k] -= excesso
+			break
+		var parte := excesso / com_sobra.size()
+		for n in com_sobra:
+			var tira := minf(parte, valores[n])
+			valores[n] -= tira
+			excesso -= tira
+	atleta_forca = valores["atleta_forca"]
+	atleta_pulo = valores["atleta_pulo"]
+	atleta_velocidade = valores["atleta_velocidade"]
+	atleta_folego = valores["atleta_folego"]
 
 
 static func carregar_preferencias() -> void:

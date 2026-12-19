@@ -102,6 +102,11 @@ var _camada: CanvasLayer
 var _tela_pausa: TelaPausa
 var _tela_config: TelaConfiguracoes
 var _tela_como_jogar: TelaComoJogar
+## Tela TIMES (perfis dos atletas). No começo da partida ela segura o jogo até COMEÇAR.
+var _tela_times: TelaEscalacao
+var _times_inicial := false
+## Barra de fôlego do jogador (cansaço).
+var _barra_folego: BarraFolego
 var _botao_pausa: Button
 var _partida_acabou := false
 ## Valores de fábrica que as preferências multiplicam.
@@ -110,6 +115,8 @@ var _tamanho_botoes_base := 1.0
 ## Posição e tamanho do botão de pausa (canto superior direito, px).
 const MARGEM_PAUSA := Vector2(16, 12)
 const TAMANHO_PAUSA := Vector2(76, 64)
+## Barra de fôlego (canto superior esquerdo, abaixo do FPS).
+const POS_FOLEGO := Vector2(14, 36)
 ## Vibração nas batidas fortes (ms) e até que distância do jogador (m) ela vale.
 const VIBRACAO_MS := 45
 const DIST_VIBRACAO_M := 6.0
@@ -172,6 +179,9 @@ func _ready() -> void:
 	get_tree().paused = false
 	_mostrar("Você é o %s — bom jogo!" % modo.nome_papel_jogador().to_lower(), 3.0)
 	modo.iniciar()
+	# Vindo do menu (times sorteados): mostra os times antes do primeiro saque.
+	if Sessao.semente_partida != 0 and not Sessao.autojogo:
+		_abrir_times(true)
 
 
 ## Aplica as configurações do jogador (no início e na hora, quando mudam na tela de configurações).
@@ -215,6 +225,7 @@ func pausar() -> void:
 		p.pontos_de(jogador.lado), p.pontos_de(-jogador.lado)]
 	_tela_pausa.continuar.connect(continuar)
 	_tela_pausa.configuracoes.connect(_abrir_configuracoes)
+	_tela_pausa.times.connect(_abrir_times.bind(false))
 	_tela_pausa.como_jogar.connect(_abrir_como_jogar)
 	_tela_pausa.reiniciar.connect(func():
 		get_tree().paused = false
@@ -244,6 +255,19 @@ func _abrir_configuracoes() -> void:
 	_camada.add_child(_tela_config)
 
 
+## Tela TIMES. `inicial`: começo da partida (pausa o jogo até apertar COMEÇAR).
+func _abrir_times(inicial: bool) -> void:
+	_tela_times = TelaEscalacao.new()
+	_tela_times.modo = modo
+	_times_inicial = inicial
+	_tela_times.texto_botao = "COMEÇAR" if inicial else "VOLTAR"
+	_tela_times.fechar.connect(_fechar_sobrepostas)
+	if inicial:
+		controles.soltar_tudo()
+		get_tree().paused = true
+	_camada.add_child(_tela_times)
+
+
 func _abrir_como_jogar() -> void:
 	_tela_como_jogar = TelaComoJogar.new()
 	_tela_como_jogar.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -261,6 +285,14 @@ func _fechar_sobrepostas() -> bool:
 	if is_instance_valid(_tela_como_jogar):
 		_tela_como_jogar.queue_free()
 		havia = true
+	if is_instance_valid(_tela_times):
+		_tela_times.queue_free()
+		havia = true
+		if _times_inicial:
+			_times_inicial = false
+			get_tree().paused = false
+			_ultimo_tick_us = 0
+	_tela_times = null
 	_tela_config = null
 	_tela_como_jogar = null
 	return havia
@@ -329,6 +361,9 @@ func _criar_interface() -> void:
 	_barra = BarraForca.new()
 	_barra.visible = false
 	_camada.add_child(_barra)
+	_barra_folego = BarraFolego.new()
+	_barra_folego.position = POS_FOLEGO
+	_camada.add_child(_barra_folego)
 	_rotulo_fps = _rotulo(16, Color(0.8, 0.85, 1.0))
 	_rotulo_fps.position = Vector2(12, 10)
 	_rotulo_fps.visible = grafico.mostrar_fps
@@ -730,6 +765,7 @@ func _process(delta: float) -> void:
 	_rotulo_msg.modulate.a = clampf(_tempo_msg * 2.0, 0.0, 1.0)
 	if _rotulo_fps.visible:
 		_rotulo_fps.text = "%d fps" % Engine.get_frames_per_second()
+	_barra_folego.definir(1.0 - jogador.cansaco)
 
 
 func _criar_marcadores(mundo: Node) -> void:

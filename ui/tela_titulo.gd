@@ -12,6 +12,7 @@ const COR_LINHA_FUNDO := Color(0.85, 0.7, 0.35, 0.12)
 
 var _botoes_pos: Array[Button] = []
 var _botoes_dif: Array[Button] = []
+var _botoes_sets: Array[Button] = []
 var _sobreposta: Control
 
 
@@ -28,10 +29,10 @@ func _ready() -> void:
 	centro.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(centro)
 	var coluna := VBoxContainer.new()
-	coluna.add_theme_constant_override("separation", 14)
+	coluna.add_theme_constant_override("separation", 10)
 	centro.add_child(coluna)
 
-	coluna.add_child(TemaUI.titulo("VolleyTrainner", 72))
+	coluna.add_child(TemaUI.titulo("VolleyTrainner", 60))
 	var versao := "v" + str(ProjectSettings.get_setting("application/config/version"))
 	coluna.add_child(TemaUI.rotulo("vôlei 4x4 em primeira pessoa · " + versao, 22, TemaUI.COR_FRACO))
 
@@ -44,18 +45,20 @@ func _ready() -> void:
 	escolhas.add_child(_linha(POSICOES, _botoes_pos, _escolher_posicao))
 	escolhas.add_child(TemaUI.rotulo("DIFICULDADE DOS BOTS", 20, TemaUI.COR_OURO))
 	escolhas.add_child(_linha(DIFICULDADES, _botoes_dif, _escolher_dificuldade))
+	escolhas.add_child(TemaUI.rotulo("TAMANHO DA PARTIDA", 20, TemaUI.COR_OURO))
+	escolhas.add_child(_linha(Sessao.NOMES_SETS, _botoes_sets, _escolher_sets))
 
 	var jogar := TemaUI.botao("JOGAR 4x4", 38, true)
-	jogar.custom_minimum_size.y = 84
+	jogar.custom_minimum_size.y = 72
 	jogar.pressed.connect(_jogar)
 	coluna.add_child(jogar)
 	var acoes := HBoxContainer.new()
 	acoes.alignment = BoxContainer.ALIGNMENT_CENTER
 	acoes.add_theme_constant_override("separation", 12)
-	for item in [["COMO JOGAR", _abrir_como_jogar], ["ASSISTIR", _assistir],
+	for item in [["MEU ATLETA", _abrir_meu_atleta], ["COMO JOGAR", _abrir_como_jogar], ["ASSISTIR", _assistir],
 			["CONFIGURAÇÕES", _abrir_configuracoes]]:
-		var b := TemaUI.botao(item[0], 24)
-		b.custom_minimum_size.x = 250
+		var b := TemaUI.botao(item[0], 22)
+		b.custom_minimum_size.x = 210
 		b.pressed.connect(item[1])
 		acoes.add_child(b)
 	coluna.add_child(acoes)
@@ -71,6 +74,7 @@ func _ready() -> void:
 
 
 func _jogar() -> void:
+	Sessao.semente_partida = randi() % 1000000 + 1  # times novos a cada partida
 	Sessao.modo_assistir = false
 	Sessao.autojogo = false
 	get_tree().change_scene_to_file("res://scenes/jogo.tscn")
@@ -78,6 +82,7 @@ func _jogar() -> void:
 
 ## Modo "Assistir": os bots jogam sozinhos e você voa com uma câmera livre.
 func _assistir() -> void:
+	Sessao.semente_partida = randi() % 1000000 + 1
 	Sessao.modo_assistir = true
 	Sessao.autojogo = true
 	get_tree().change_scene_to_file("res://scenes/assistir.tscn")
@@ -91,6 +96,14 @@ func _abrir_como_jogar() -> void:
 
 func _abrir_configuracoes() -> void:
 	var tela := TelaConfiguracoes.new()
+	tela.fechar.connect(_fechar_sobreposta)
+	_abrir(tela)
+
+
+## Atributos do atleta do jogador (aba MEU ATLETA das configurações).
+func _abrir_meu_atleta() -> void:
+	var tela := TelaConfiguracoes.new()
+	tela.aba_inicial = TelaConfiguracoes.ABA_ATLETA
 	tela.fechar.connect(_fechar_sobreposta)
 	_abrir(tela)
 
@@ -151,11 +164,19 @@ func _escolher_dificuldade(i: int) -> void:
 	_atualizar()
 
 
+func _escolher_sets(i: int) -> void:
+	Sessao.definir("sets_partida", i)
+	Sessao.salvar_preferencias()
+	_atualizar()
+
+
 func _atualizar() -> void:
 	for i in _botoes_pos.size():
 		TemaUI.pintar(_botoes_pos[i], i == Sessao.papel_jogador)
 	for i in _botoes_dif.size():
 		TemaUI.pintar(_botoes_dif[i], i == Sessao.dificuldade)
+	for i in _botoes_sets.size():
+		TemaUI.pintar(_botoes_sets[i], Sessao.OPCOES_SETS[i] == Sessao.sets_partida)
 
 
 ## Desenho discreto de fundo: linha da rede com a malha e a quadra em perspectiva.

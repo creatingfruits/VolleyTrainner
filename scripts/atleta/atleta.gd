@@ -29,6 +29,16 @@ var alcance_extra_bloqueio := 0.0
 ## A batida (cortada/toque) acontece este tanto (m) mais à frente do corpo. Só o humano usa.
 var avanco_ataque := 0.0
 var avanco_toque := 0.0
+## Perfil (atributos e humor) e cansaço (0–1). Sem `perfis` o atleta não cansa (testes).
+var perfil: PerfilAtleta
+var perfis: ConfigPerfis
+var cansaco := 0.0
+## Valores do ConfigAtleta sem cansaço (o cansaço reduz a partir deles).
+var _base_cansaco := {}
+## Campo do ConfigAtleta -> qual perda do cansaço vale para ele.
+const CAMPOS_CANSACO := {"vel_max_frente": &"vel", "vel_max_lateral": &"vel", "vel_max_tras": &"vel",
+	"aceleracao": &"vel", "vel_peixinho": &"vel", "impulsao": &"salto", "ataque_kmh_max": &"forca",
+	"saque_kmh_max": &"forca"}
 ## Lado da quadra: 1 = z>0 (time do jogador), -1 = z<0.
 @export var lado := 1
 @export var id_jogador := 0
@@ -85,6 +95,51 @@ func empurrar(deslocamento: Vector3) -> void:
 ## Área em que o atleta pode andar (em coordenadas do mundo).
 func definir_limites(caixa: AABB) -> void:
 	_limites = caixa
+
+
+# ---------------- Cansaço ----------------
+
+## Liga o cansaço: guarda os valores "descansados" do corpo (chamar depois de aplicar o perfil).
+func preparar_cansaco(cfg: ConfigPerfis) -> void:
+	perfis = cfg
+	_base_cansaco.clear()
+	for k in CAMPOS_CANSACO:
+		_base_cansaco[k] = config.get(k)
+	cansaco = 0.0
+
+
+## Desgaste de um passo com a bola em jogo: o tempo de rally cansa, correr cansa mais.
+func desgastar(dt: float) -> void:
+	if perfis == null:
+		return
+	var rapidez := Vector2(velocidade.x, velocidade.z).length() / maxf(_base_cansaco["vel_max_frente"], 0.1)
+	_somar_cansaco((perfis.cansaco_por_s + perfis.cansaco_corrida_por_s * rapidez) * dt)
+
+
+## Descanso entre rallies/sets: tira esta fração do cansaço.
+func recuperar(fracao: float) -> void:
+	if perfis == null:
+		return
+	cansaco *= 1.0 - clampf(fracao, 0.0, 1.0)
+	_aplicar_cansaco()
+
+
+func _somar_cansaco(base: float) -> void:
+	if perfis == null:
+		return
+	var f := perfil.fator_desgaste(perfis) if perfil != null else 1.0
+	cansaco = clampf(cansaco + base * f, 0.0, 1.0)
+	_aplicar_cansaco()
+
+
+## Corpo cansado: menos velocidade, salto e força (proporcional ao cansaço).
+func _aplicar_cansaco() -> void:
+	for k in _base_cansaco:
+		var perda := perfis.perda_velocidade
+		match CAMPOS_CANSACO[k]:
+			&"salto": perda = perfis.perda_salto
+			&"forca": perda = perfis.perda_forca
+		config.set(k, _base_cansaco[k] * (1.0 - perda * cansaco))
 
 
 func posicao_fisica() -> Vector3:
@@ -211,6 +266,8 @@ func _saltar() -> void:
 	velocidade.z *= config.conserva_horizontal_salto
 	velocidade.y = sqrt(2.0 * GRAVIDADE * impulso_salto)
 	_mudar_estado(Estado.AR)
+	if perfis != null:
+		_somar_cansaco(perfis.cansaco_por_salto)
 	saltou.emit(impulso_salto)
 
 
@@ -228,6 +285,8 @@ func _iniciar_peixinho() -> bool:
 	acao = Acao.PEIXINHO
 	tempo_acao = DURACAO_ACAO[Acao.PEIXINHO]
 	_mudar_estado(Estado.PEIXINHO)
+	if perfis != null:
+		_somar_cansaco(perfis.cansaco_por_mergulho)
 	acao_iniciada.emit(Acao.PEIXINHO)
 	return true
 

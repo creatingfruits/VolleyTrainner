@@ -1,0 +1,7 @@
+[gd_resource type="Resource" script_class="ConfigPerfis" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/config/config_perfis.gd" id="1"]
+
+; Atributos e humores dos atletas, e o cansaço nos rallies longos (valores padrão do script).
+[resource]
+script = ExtResource("1")

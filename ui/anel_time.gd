@@ -19,6 +19,11 @@ const ALFA_ETIQUETA := 0.9
 var _plano: MeshInstance3D
 var _mat: ShaderMaterial
 var _etiqueta: Label3D
+## Segunda etiqueta (embaixo da primeira): o humor do atleta, na cor do humor.
+var _humor: Label3D
+const FONTE_HUMOR := 20
+## Deslocamento (px da etiqueta) do humor para baixo da sigla: em pixels, fica igual perto e longe.
+const DESCE_HUMOR_PX := 26.0
 
 
 func _init() -> void:
@@ -32,6 +37,11 @@ func _init() -> void:
 	_etiqueta = DesenhoChao.criar_rotulo(FONTE_ETIQUETA, PIXEL_ETIQUETA, DesenhoChao.COR_OURO)
 	_etiqueta.position.y = altura_etiqueta
 	add_child(_etiqueta)
+	_humor = DesenhoChao.criar_rotulo(FONTE_HUMOR, PIXEL_ETIQUETA, DesenhoChao.COR_OURO)
+	_humor.position.y = altura_etiqueta
+	_humor.offset.y = -DESCE_HUMOR_PX
+	_humor.visible = false
+	add_child(_humor)
 
 
 ## Cor do time e texto curto da etiqueta ("" esconde a etiqueta).
@@ -43,8 +53,16 @@ func configurar(cor: Color, texto: String) -> void:
 	_etiqueta.position.y = altura_etiqueta
 
 
+## Nome do humor embaixo da etiqueta ("" esconde).
+func configurar_humor(texto: String, cor: Color) -> void:
+	_humor.text = texto
+	_humor.modulate = Color(cor, ALFA_ETIQUETA)
+	_humor.visible = texto != ""
+
+
 func mostrar_etiqueta(sim: bool) -> void:
 	_etiqueta.visible = sim and _etiqueta.text != ""
+	_humor.visible = sim and _humor.text != ""
 
 
 func _process(_dt: float) -> void:

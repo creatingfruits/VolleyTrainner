@@ -50,6 +50,30 @@ var distribuicao := {1: {}, -1: {}}
 
 
 ## Quem do time 'lado' pediu a bola há menos de 'duracao' s (null se ninguém).
+## Configuração de bot de cada atleta (o humor muda a de cada um): Atleta -> ConfigBot.
+var configs_bot := {}
+## Aproveitamento no ataque de cada atleta nesta partida: Atleta -> [tentativas, pontos, erros].
+var aproveitamento := {}
+
+
+func registrar_ataque(a: Atleta) -> void:
+	var r: Array = aproveitamento.get(a, [0, 0, 0])
+	r[0] += 1
+	aproveitamento[a] = r
+
+
+func registrar_resultado_ataque(a: Atleta, ponto: bool) -> void:
+	var r: Array = aproveitamento.get(a, [0, 0, 0])
+	r[1 if ponto else 2] += 1
+	aproveitamento[a] = r
+
+
+## Nota do atacante (0–1): pontos menos erros sobre as tentativas (começa em 0,5).
+func eficiencia(a: Atleta) -> float:
+	var r: Array = aproveitamento.get(a, [0, 0, 0])
+	return clampf((float(r[1] - r[2]) + 1.0) / (float(r[0]) + 2.0) * 0.5 + 0.5, 0.0, 1.0)
+
+
 func pedido_valido(lado: int, duracao: float) -> Atleta:
 	if pedido_bola == null or pedido_bola.lado != lado or tempo - t_pedido > duracao:
 		return null

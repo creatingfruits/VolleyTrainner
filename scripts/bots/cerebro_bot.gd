@@ -94,6 +94,8 @@ var _alvo_isca := Vector3.ZERO
 var _apice_set := -1.0          # ápice (m) do levantamento planejado (-1 = padrão)
 var _segunda := false           # bola de segunda: levanta/passa para o outro lado
 var _alvo_segunda := Vector3.ZERO
+var _vazio_ultimo := 0.0         # tamanho (m) do último buraco achado no campo adversário
+var _largada_no_ar := false      # levantando no ar: larga/ataca para o outro lado em vez de levantar
 var _pipe_set := false          # levantamento para a bola de fundo
 var _combinacao_ativa := false  # o outro ponta vai de isca
 var _isca_papel := -1
@@ -196,6 +198,8 @@ func alvo_contato() -> Vector3:
 		_decidir_na_hora_do_ataque()
 	if _plano == Plano.LEVANTAR and (a == Atleta.Acao.TOQUE or a == Atleta.Acao.MANCHETE or a == Atleta.Acao.PEIXINHO):
 		return _alvo_levantamento_agora()
+	if _plano == Plano.LEVANTAR and a == Atleta.Acao.ATAQUE and _largada_no_ar:
+		return _alvo_segunda
 	return _alvo_bola
 
 
@@ -402,7 +406,18 @@ func _custo(b: Atleta, k: int) -> float:
 	var t := _tempo_chegar_de(b, _pref)
 	var custo := t
 	if t > _t_disponivel:
-		custo += 2.0
+		# Não chega correndo: quem alcança mergulhando (peixinho) ainda tem chance, o líbero mais.
+		# (usa a configuração do próprio companheiro: o humor dele muda o mergulho)
+		var cb: ConfigBot = contexto.configs_bot.get(b, cfg)
+		var alcance_mergulho := 0.45 + b.config.alcance_extra_peixinho + b.config.vel_peixinho * cb.tempo_mergulho * 0.8
+		var pos_b := b.posicao_fisica()
+		var falta := maxf(Vector2(_pref.x - pos_b.x, _pref.z - pos_b.z).length() - alcance_mergulho, 0.0)
+		if k == 1 and cb.usar_peixinho and _tempo_para_distancia(falta, b.config) + cb.tempo_mergulho <= _t_disponivel:
+			custo += 0.6
+			if contexto.papel(b) == ContextoJogo.Papel.LIBERO:
+				custo -= cb.bonus_custo_peixinho
+		else:
+			custo += 2.0
 	var xl := _pref.x * atleta.lado / contexto.quadra.meia_largura()
 	match contexto.papel(b):
 		ContextoJogo.Papel.LEVANTADOR:
@@ -749,7 +764,7 @@ func _tentar_peixinho() -> bool:
 	var i := leitura.indice(_relogio) + 1
 	while i < leitura.n:
 		var p := leitura.pos[i]
-		if leitura.descendo(i) and p.y <= 0.5 and p.z * atleta.lado >= 0.15:
+		if leitura.descendo(i) and p.y <= cfg.altura_max_peixinho and p.z * atleta.lado >= 0.15:
 			var pos := atleta.posicao_fisica()
 			var falta := maxf(Vector2(p.x - pos.x, p.z - pos.z).length() - alcance, 0.0)
 			var t_corrida := _tempo_para_distancia(falta, c)
@@ -811,7 +826,16 @@ func _tentar_levantar_pulando() -> bool:
 	if i < 0:
 		return false
 	var p := leitura.pos[i]
-	if p.z * a.lado < 1.7 or p.z * a.lado > cfg.distancia_max_levante_pulando:
+	# Perto da rede, pulando: dá para largar de leve para o lado (cai rápido) ou atacar a segunda.
+	var largar := false
+	if contexto.papel(a) == ContextoJogo.Papel.LEVANTADOR and p.z * a.lado < 1.6 and cfg.chance_largada_no_ar > 0.0:
+		var alvo_l := _zona_vazia(cfg.largada_z)
+		var chance := cfg.chance_largada_no_ar * clampf(_vazio_ultimo / cfg.vazio_segunda_m, 0.3, cfg.fator_max_vazio_segunda)
+		if rng_criativo.randf() < chance:
+			largar = true
+			_alvo_segunda = alvo_l
+	var z_min := 0.45 if largar else 1.7
+	if p.z * a.lado < z_min or p.z * a.lado > cfg.distancia_max_levante_pulando:
 		return false
 	var tc := leitura.tempo(i) - _relogio
 	var t_carga := carga * a.config.tempo_carga_max
@@ -832,12 +856,52 @@ func _tentar_levantar_pulando() -> bool:
 	_setup_erro(maxf(tc - cfg.antecedencia_erro_ataque, 0.3))
 	_erro_vetor *= cfg.fator_erro_levantamento
 	_levanta_pulando = true
+	if largar:
+		_largada_no_ar = true
+		_segunda = true
+		_levantar_para = -1
+		_apice_set = -1.0
+		opcoes_ataque = null
+		var o_at := _offset_contato(Atleta.Acao.ATAQUE, _yaw_plano)
+		var i_at := leitura.indice_descendo_ate(o_at.y + imp, leitura.indice(_relogio) + 1)
+		var alta_o_bastante := i_at >= 1 and leitura.pos[i_at - 1].y > o_at.y + imp \
+			and leitura.pos[i_at].z * a.lado > 0.45
+		if alta_o_bastante and rng_criativo.randf() < cfg.chance_atacar_segunda:
+			# Agressivo: ataca a segunda bola de cima, no buraco entre os defensores.
+			_acao = Atleta.Acao.ATAQUE
+			_alvo_segunda = _brecha_entre_defensores()
+			opcoes_ataque = OpcoesAtaque.com(OpcoesAtaque.FORCAS[1], false, OpcoesAtaque.Efeito.RETO, OpcoesAtaque.Golpe.CORTADA)
+			_contar("ataque_segunda")
+		else:
+			_contar("largada_no_ar")
 	return true
+
+
+## Ponto entre os dois defensores adversários mais afastados entre si (a "costura" da defesa).
+func _brecha_entre_defensores() -> Vector3:
+	var defs: Array[Vector3] = []
+	for b in contexto.atletas:
+		if b.lado != atleta.lado:
+			defs.append(b.posicao_fisica())
+	var melhor := _zona_mais_vazia()
+	var melhor_d := 0.0
+	var hw := contexto.quadra.meia_largura() - cfg.margem_linhas_ataque
+	var fundo := contexto.quadra.meio_comprimento() - cfg.margem_linhas_ataque
+	for i in defs.size():
+		for j in range(i + 1, defs.size()):
+			var m := (defs[i] + defs[j]) * 0.5
+			var d := Vector2(defs[i].x - defs[j].x, defs[i].z - defs[j].z).length()
+			var z := -m.z * atleta.lado  # profundidade no campo adversário
+			if d > melhor_d and z > 1.5 and z < fundo and absf(m.x) < hw:
+				melhor_d = d
+				melhor = Vector3(m.x, 0, m.z)
+	return melhor
 
 
 ## Zera as escolhas criativas do levantamento anterior.
 func _limpar_criativo() -> void:
 	_levanta_pulando = false
+	_largada_no_ar = false
 	_segunda = false
 	_pipe_set = false
 	_combinacao_ativa = false
@@ -925,6 +989,16 @@ func _fator_distribuicao(papel: int) -> float:
 	for p in PAPEIS_ATACANTES:
 		soma += contexto.levantamentos_recentes(atleta.lado, p)
 	var media := soma / PAPEIS_ATACANTES.size()
+	# Quem está acertando mais recebe mais bola (o levantador INSEGURO pesa muito isso).
+	var soma_ef := 0.0
+	var n_ef := 0
+	for p in PAPEIS_ATACANTES:
+		var o := contexto.atleta_com_papel(atleta.lado, p)
+		if o != null and o != atleta:
+			soma_ef += contexto.eficiencia(o)
+			n_ef += 1
+	if n_ef > 0:
+		f *= exp(cfg.peso_eficiencia * 4.0 * (contexto.eficiencia(b) - soma_ef / n_ef))
 	return f * exp(-cfg.equilibrio_distribuicao * (contexto.levantamentos_recentes(atleta.lado, papel) - media))
 
 
@@ -1217,9 +1291,15 @@ func _tentar_segunda(q: float) -> bool:
 	var fator := 1.5 if perto == 0 else (1.0 if perto == 1 else 0.25)
 	if not e_levantador:
 		fator *= 0.5
+	# Levantador esperto: olha o campo do outro lado; quanto maior o buraco, mais vontade de passar.
+	# Às vezes o buraco é curto (logo depois da rede): aí a segunda é uma largada rápida.
+	var curta := rng_criativo.randf() < 0.5
+	var alvo := _zona_vazia(cfg.largada_z) if curta else _zona_mais_vazia()
+	fator *= clampf(_vazio_ultimo / cfg.vazio_segunda_m, 0.3, cfg.fator_max_vazio_segunda)
 	if rng_criativo.randf() >= cfg.chance_segunda * fator:
 		return false
-	_alvo_segunda = _zona_mais_vazia()
+	_alvo_segunda = alvo
+	_contar("segunda_curta" if curta else "segunda_funda")
 	_segunda = true
 	levantamento_de_costas = false
 	_levantar_para = -1
@@ -1239,11 +1319,18 @@ func _tentar_segunda(q: float) -> bool:
 ## Ponto (mundo) do campo adversário mais longe dos defensores (entre vários sorteados).
 func _zona_mais_vazia() -> Vector3:
 	var q := contexto.quadra
+	return _zona_vazia(Vector2(2.0, q.meio_comprimento() - cfg.margem_linhas_ataque))
+
+
+## Ponto vazio do campo adversário numa faixa de profundidade (m da rede). Guarda em
+## `_vazio_ultimo` a distância até o defensor mais perto (o tamanho do buraco).
+func _zona_vazia(faixa_z: Vector2) -> Vector3:
+	var q := contexto.quadra
 	var hw := q.meia_largura() - cfg.margem_linhas_ataque
 	var melhor := Vector3.ZERO
 	var melhor_d := -1.0
 	for _k in 12:
-		var c := _mundo(Vector3(rng_criativo.randf_range(-hw, hw), 0, -rng_criativo.randf_range(2.0, q.meio_comprimento() - cfg.margem_linhas_ataque)))
+		var c := _mundo(Vector3(rng_criativo.randf_range(-hw, hw), 0, -rng_criativo.randf_range(faixa_z.x, faixa_z.y)))
 		var dmin := INF
 		for b in contexto.atletas:
 			if b.lado == atleta.lado:
@@ -1253,6 +1340,7 @@ func _zona_mais_vazia() -> Vector3:
 		if dmin > melhor_d:
 			melhor_d = dmin
 			melhor = c
+	_vazio_ultimo = melhor_d
 	return melhor
 
 

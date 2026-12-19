@@ -8,6 +8,7 @@ signal configuracoes
 signal como_jogar
 signal reiniciar
 signal menu
+signal times
 
 ## Texto pequeno sob o título (ex.: placar atual).
 var subtitulo := ""
@@ -30,7 +31,7 @@ func _ready() -> void:
 	coluna.add_child(TemaUI.titulo("PAUSA", 52))
 	if subtitulo != "":
 		coluna.add_child(TemaUI.rotulo(subtitulo, 22, TemaUI.COR_FRACO))
-	var itens := [["CONTINUAR", continuar, true], ["CONFIGURAÇÕES", configuracoes, false],
+	var itens := [["CONTINUAR", continuar, true], ["TIMES", times, false], ["CONFIGURAÇÕES", configuracoes, false],
 		["COMO JOGAR", como_jogar, false], ["REINICIAR PARTIDA", reiniciar, false],
 		["MENU PRINCIPAL", menu, false]]
 	for item in itens:

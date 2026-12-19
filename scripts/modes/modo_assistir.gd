@@ -95,6 +95,8 @@ func _ready() -> void:
 	var anel := AnelTime.new()
 	jogador.add_child(anel)
 	anel.configurar(DesenhoChao.COR_OURO, FeedbackJogo.SIGLAS[modo.contexto.papel(jogador)])
+	if jogador.perfil != null:
+		anel.configurar_humor(PerfilAtleta.nome_humor(jogador.perfil.humor), PerfilAtleta.cor_humor(jogador.perfil.humor))
 	_rotulo_msg = Label.new()
 	_rotulo_msg.add_theme_font_size_override("font_size", 26)
 	_rotulo_msg.add_theme_color_override("font_color", COR_OURO)

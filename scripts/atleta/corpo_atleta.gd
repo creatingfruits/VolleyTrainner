@@ -67,6 +67,26 @@ const EX_ABERTA := 4
 const EX_LARG := 5
 const EX_FELIZ := 6
 
+## Expressão de descanso: [abre olho, inclina sobrancelha, sobe sobrancelha, curva da boca,
+## boca aberta, largura da boca, olho feliz]. Cada humor tem a sua (dá para reconhecer de perto).
+const EXPRESSAO_NEUTRA := [1.0, 0.1, 0.0, 0.35, 0.0, 1.0, 0.0]
+const EXPRESSAO_HUMOR := {
+	&"AGRESSIVO": [0.85, 0.9, -0.2, 0.15, 0.0, 1.05, 0.0],
+	&"INSEGURO": [1.15, -0.7, 0.5, -0.35, 0.1, 0.8, 0.0],
+	&"TATICO": [0.75, 0.3, 0.3, 0.25, 0.0, 0.85, 0.0],
+	&"VELOZ": [1.2, 0.0, 0.4, 0.6, 0.2, 1.15, 0.2],
+	&"CONSERVADOR": [0.85, 0.0, 0.0, 0.1, 0.0, 0.8, 0.0],
+	&"CANHAO": [0.8, 1.0, -0.3, -0.1, 0.25, 1.1, 0.0],
+	&"MALANDRO": [0.8, 0.2, 0.35, 0.8, 0.0, 1.1, 0.5],
+	&"FRIO": [0.7, 0.0, -0.1, 0.0, 0.0, 0.75, 0.0],
+	&"VOADOR": [1.2, -0.1, 0.5, 0.8, 0.3, 1.15, 0.3],
+	&"LEITOR": [0.9, 0.35, 0.1, 0.15, 0.0, 0.85, 0.0],
+}
+const EXPRESSAO_CANSADO := [0.55, -0.3, 0.0, -0.3, 0.6, 0.9, 0.0]
+## A partir deste cansaço (0–1) o rosto começa a mostrar.
+const CANSACO_ROSTO := 0.3
+## Inclinação extra do tronco (rad) com cansaço máximo.
+const INCL_CANSADO := 0.3
 const COR_JOELHEIRA := Color("2a2e3d")
 const COR_SOLA := Color("ebe7de")
 const COR_CONTORNO := Color("121624")
@@ -127,6 +147,8 @@ enum Lamento { CABECA_BAIXA, MAOS_NA_CABECA, MAOS_NOS_JOELHOS }
 @export var previa_destro := true
 
 var esqueleto: Skeleton3D
+## Cansaço do atleta (0–1), atualizado pelo jogo: muda o rosto e encurva um pouco o corpo.
+var cansaco := 0.0
 var malha: MeshInstance3D
 var material: ShaderMaterial
 var contorno: MeshInstance3D
@@ -474,6 +496,11 @@ func _montar_cabeca(c: Construtor, h: float, ap: AparenciaAtleta) -> void:
 	if estilo == 4:
 		cor_cab = ap.cor_cabelo.lerp(ap.cor_pele, 0.35)
 	c.elipsoide(centro, raio, nu, nv, cor_cab, Osso.CABECA, 0, Transform3D.IDENTITY, k_fn)
+	if ap.cor_faixa.a > 0.0:
+		# Faixa na cabeça na cor do humor (identifica o jeito de jogar de longe).
+		c.torno(_perfil(h, [[0.949, 0.0, 0.0], [0.948, 0.087, 0.089], [0.935, 0.091, 0.093],
+			[0.921, 0.089, 0.091], [0.92, 0.0, 0.0]]), 14, Transform3D(Basis.IDENTITY, Vector3(0, 0, -h * 0.004)),
+			ap.cor_faixa, Osso.CABECA)
 	if estilo == 3:
 		# Rabo de cavalo preso atrás, caindo e com o prendedor na cor do time.
 		var b := Basis(Vector3.RIGHT, -0.5)
@@ -634,7 +661,7 @@ func _atualizar_escala(pose: Pose, dt: float) -> void:
 	var m: Array = _mola(_escala_y, _v_escala, alvo, RIGIDEZ_ESCALA, AMORT_ESCALA, dt)
 	_escala_y = clampf(m[0], 1.0 - AMASSA_POUSO * 1.5, 1.0 + ESTICA_SALTO * 1.5)
 	_v_escala = m[1]
-	var lado := 1.0 / sqrt(_escala_y)
+	var lado := (aparencia.largura if aparencia != null else 1.0) / sqrt(_escala_y)
 	esqueleto.transform = Transform3D(Basis.from_scale(Vector3(lado, _escala_y, lado)), Vector3.ZERO)
 
 
@@ -749,7 +776,15 @@ func _expressao_alvo(est: Pose.Estado, p: float) -> Array:
 			return [0.75, -0.9, 0.2, -1.0, 0.0, 0.8, 0.0]
 		Pose.Estado.CORRENDO:
 			return [1.0, 0.3, 0.0, 0.1, 0.0, 0.9, 0.0]
-	return [1.0, 0.1, 0.0, 0.35, 0.0, 1.0, 0.0]  # neutro/pronto: levemente simpático
+	# Neutro/pronto: a cara de "descanso" vem do humor; cansado, a boca abre e os olhos pesam.
+	var base: Array = EXPRESSAO_HUMOR.get(aparencia.humor if aparencia != null else &"", EXPRESSAO_NEUTRA)
+	var k := clampf((cansaco - CANSACO_ROSTO) / (1.0 - CANSACO_ROSTO), 0.0, 1.0)
+	if k <= 0.0:
+		return base
+	var r2 := []
+	for i in base.size():
+		r2.append(lerpf(base[i], EXPRESSAO_CANSADO[i], k))
+	return r2
 
 
 ## Rosto: suaviza a expressão, desliza os olhos até a bola, pisca e manda tudo para o shader.
@@ -1160,7 +1195,7 @@ func _ndom(s: float) -> int:
 ## Base de expectativa: pelve abaixada, tronco inclinado, pés afastados (um levemente à frente).
 func _base_pronto(h: float, abaixa: float, incl: float) -> void:
 	_a_pelve.y -= h * abaixa
-	_a_incl = incl
+	_a_incl = incl + maxf(cansaco - CANSACO_ROSTO, 0.0) * INCL_CANSADO  # cansado: corpo mais curvado
 	for i in 2:
 		var si := -1.0 if i == 0 else 1.0
 		_a_pes[i] = Vector3(si * h * 0.13, h * F_TORNOZELO, -si * h * 0.025)
