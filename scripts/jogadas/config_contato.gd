@@ -73,6 +73,10 @@ extends Resource
 ## apertar o botão na hora. Meia largura das mãos (m) e altura das mãos abaixo do alcance (m).
 @export var meia_largura_maos := 0.38
 @export var altura_bracos := 0.5
+## Bloqueio com o botão: folga (m) da bola + dedos em volta da "parede" das mãos e profundidade
+## (m, para frente/trás das mãos) em que a bola ainda é tocada.
+@export var folga_mao_bloqueio_m := 0.14
+@export var profundidade_maos_bloqueio_m := 0.4
 @export var dist_rede_bloqueio_passivo := 1.0
 ## Qualidade máxima do bloqueio passivo (sem tempo certo o bloqueio é pior).
 @export_range(0.0, 1.0, 0.01) var qualidade_bloqueio_passivo := 0.7
@@ -80,8 +84,8 @@ extends Resource
 @export var vel_min_bola_corpo := 13.0
 @export var raio_tronco := 0.24
 ## Bola no corpo: quanto da velocidade volta e a subida extra (m/s).
-@export var amortecimento_corpo := 0.3
-@export var subida_corpo := 3.5
+@export var amortecimento_corpo := 0.15
+@export var subida_corpo := 4.5
 
 ## Golpes (saque/ataque) com qualidade acima disso sempre passam a rede (o atleta "garante").
 @export_range(0.0, 1.0, 0.01) var qualidade_garante_rede := 0.45
@@ -101,5 +105,7 @@ extends Resource
 @export var amortecimento_bloqueio := 0.35
 
 @export_group("Peixinho")
-@export var apice_peixinho := 3.6
-@export var erro_peixinho := 5.0
+@export var apice_peixinho := 4.4
+@export var erro_peixinho := 1.6
+## Peixinho: a bola salva cai no máximo a esta distância (m) de onde foi tocada.
+@export var dist_max_peixinho_m := 2.0

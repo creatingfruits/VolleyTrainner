@@ -117,12 +117,6 @@ func _bola_deles(toques: int) -> void:
 	c.lado_posse = -jog.lado
 
 
-## Bola atacada do lado deles chegando na rede em ~0,25 s (dispara o bloqueio armado).
-func _ataque_chegando(x: float) -> void:
-	var l := float(jog.lado)
-	modo.bola.lancar(Vector3(x, 3.4, -1.5 * l), Vector3(0.0, 0.0, 6.0 * l))
-
-
 func _contatos_do_jogador(acao: Atleta.Acao) -> Array:
 	return contatos.filter(func(x): return x[0] == jog and x[1] == acao)
 
@@ -267,15 +261,13 @@ func test_bloqueio_andando_de_lado_na_rede() -> void:
 		cena.controles.vetor_mover = Vector2(-1, 0)
 		_passo()
 	cena._ao_apertar(&"ataque")
-	cena._ao_soltar(&"ataque")
-	_passo(2)
-	verificar(cena._bloqueio_programado, "apertar na rede arma o bloqueio (o pulo espera o ataque)")
-	verificar(jog.no_chao(), "ainda não pulou: o atacante não subiu")
-	_ataque_chegando(-1.0)
 	for i in 15:
 		cena.controles.vetor_mover = Vector2(-1, 0)
 		_passo()
+	cena._ao_soltar(&"ataque")
 	cena.controles.vetor_mover = Vector2.ZERO
+	_passo(3)
+	verificar(jog.salto_com_passada, "saltou em movimento (antes isso virava cortada)")
 	verificar_igual(jog.acao, Atleta.Acao.BLOQUEIO, "pulo na rede com a bola do adversário é bloqueio")
 	verificar(modo.acao_armada_jogador != Atleta.Acao.ATAQUE, "não arma cortada")
 	_ate_aterrissar()
@@ -288,13 +280,9 @@ func test_bloqueio_perto_da_rede_contra_ataque_adversario() -> void:
 	_por(Vector3(0.0, 0, 0.6))
 	_passo(5)
 	verificar_igual(cena.controles._botoes[&"acao"]["rotulo"], "BLOQUEAR", "botão de ação mostra BLOQUEAR parado na rede")
-	_apertar(&"ataque", 2)
+	_apertar(&"ataque", 20)
 	_passo(2)
-	verificar(jog.no_chao(), "bloqueio armado espera o ataque no chão")
-	_ataque_chegando(0.0)
-	for i in 6:
-		_passo()
-	verificar_igual(jog.acao, Atleta.Acao.BLOQUEIO, "o pulo do bloqueio sai sozinho quando a bola chega na rede")
+	verificar_igual(jog.acao, Atleta.Acao.BLOQUEIO, "saltar parado na rede bloqueia")
 	verificar(modo.acao_armada_jogador != Atleta.Acao.ATAQUE, "bloqueio não liga a câmera lenta da cortada")
 	# Bola atacada vindo do outro lado direto nas mãos do bloqueio.
 	var mao := jog.ponto_contato(Atleta.Acao.BLOQUEIO)
@@ -422,6 +410,90 @@ func test_manchete_armada_dispara_e_manda_para_o_levantador() -> void:
 		var z := modo.zona_levantador(1)
 		var d := Vector2(modo.contexto.previsao_ponto.x - z.x, modo.contexto.previsao_ponto.z - z.z).length()
 		verificar(d < 1.5, "recepção chega na zona do levantador (%.2f m)" % d)
+	_desmontar()
+
+
+## RECEBER com a bola vindo na altura da cabeça: a manchete não alcança (passaria por cima e
+## cairia atrás); o jogador recebe de toque e manda para o levantador.
+func test_bola_na_cabeca_recebe_de_toque() -> void:
+	_montar(ContextoJogo.Papel.LIBERO)
+	_bola_deles(2)
+	var pos := Vector3(1.0, 0, 5.0)
+	_por(pos, yaw_para(Vector3(0, 0, -1)))
+	var cabeca := pos + Vector3(0, jog.config.altura * 1.05, 0.0)
+	# Bola forte chegando na altura da cabeça (sobe e desce na mesma altura em 6 m).
+	var t_voo := 4.0 / 14.0  # sai do nosso lado (perto da rede) para não bater na rede
+	modo.bola.lancar(cabeca + Vector3(0, 0, -4.0), Vector3(0, 9.81 * t_voo * 0.5, 14.0))
+	_apertar(&"manchete", 2)
+	for i in 90:
+		_passo()
+	var t := _contatos_do_jogador(Atleta.Acao.TOQUE)
+	verificar_igual(t.size(), 1, "recebeu de toque (manchetes: %d)" % _contatos_do_jogador(Atleta.Acao.MANCHETE).size())
+	if t.size() == 1:
+		verificar(modo.contexto.previsao_ponto.z > 0.0, "a bola fica do nosso lado")
+		var z := modo.zona_levantador(1)
+		var d := Vector2(modo.contexto.previsao_ponto.x - z.x, modo.contexto.previsao_ponto.z - z.z).length()
+		verificar(d < 2.5, "toque de recepção vai para o levantador (%.2f m)" % d)
+	_desmontar()
+
+
+## Bola na cintura continua sendo manchete (o toque só entra quando a manchete não alcança).
+func test_bola_baixa_continua_manchete() -> void:
+	_montar(ContextoJogo.Papel.LIBERO)
+	_bola_deles(2)
+	var pos := Vector3(1.0, 0, 5.0)
+	_por(pos, yaw_para(Vector3(0, 0, -1)))
+	var pc := jog.ponto_contato(Atleta.Acao.MANCHETE)
+	modo.bola.lancar(pc + Vector3(0, 1.0, 0), Vector3.ZERO)
+	_apertar(&"manchete", 2)
+	for i in 90:
+		_passo()
+	verificar_igual(_contatos_do_jogador(Atleta.Acao.MANCHETE).size(), 1, "bola caindo na manchete = manchete")
+	verificar_igual(_contatos_do_jogador(Atleta.Acao.TOQUE).size(), 0, "sem toque")
+	_desmontar()
+
+
+## Peixinho salva a bola para CIMA e perto (dá tempo de um colega pegar), em vez de mandá-la longe.
+func test_peixinho_joga_a_bola_para_cima() -> void:
+	_montar(ContextoJogo.Papel.LIBERO)
+	_bola_deles(2)
+	var pos := Vector3(-2.0, 0, 6.0)
+	_por(pos, yaw_para(Vector3(0, 0, -1)))
+	_apertar(&"peixinho")
+	_passo(4)
+	var pc := jog.ponto_contato(Atleta.Acao.PEIXINHO)
+	modo.bola.lancar(pc + Vector3(0, 0.15, -0.3), Vector3(0, -2.0, 5.0))
+	var toque := Vector3.INF
+	var apice := 0.0
+	for i in 150:
+		_passo()
+		if toque == Vector3.INF and not _contatos_do_jogador(Atleta.Acao.PEIXINHO).is_empty():
+			toque = modo.bola.fisica.posicao
+		if toque != Vector3.INF:
+			apice = maxf(apice, modo.bola.fisica.posicao.y)
+	verificar(toque != Vector3.INF, "o peixinho tocou a bola")
+	if toque != Vector3.INF:
+		var q := modo.contexto.previsao_ponto
+		var d := Vector2(q.x - toque.x, q.z - toque.z).length()
+		verificar(d < 3.0, "a bola cai perto de onde foi salva (%.2f m)" % d)
+		verificar(apice > 3.5, "a bola sobe bem (ápice %.2f m)" % apice)
+		verificar(q.z > 0.0, "a bola salva fica do nosso lado")
+	_desmontar()
+
+
+## Hitbox do bloqueio: as mãos são uma "parede" — bola na altura dos antebraços ou na ponta
+## dos dedos de lado também é tocada; longe dela, não.
+func test_hitbox_do_bloqueio() -> void:
+	_montar(ContextoJogo.Papel.LEVANTADOR)
+	_por(Vector3(0.0, 0, 0.6))
+	var c := jog.ponto_contato(Atleta.Acao.BLOQUEIO)
+	var lat := jog.frente().cross(Vector3.UP)
+	var ct := modo.contato
+	verificar(ct.qualidade(jog, Atleta.Acao.BLOQUEIO, c) > 0.5, "no meio das mãos: bom")
+	verificar(ct.qualidade(jog, Atleta.Acao.BLOQUEIO, c + Vector3(0, -0.45, 0)) > 0.3, "nos antebraços: toca")
+	verificar(ct.qualidade(jog, Atleta.Acao.BLOQUEIO, c + lat * 0.45) >= 0.0, "na ponta dos dedos de lado: toca")
+	verificar(ct.qualidade(jog, Atleta.Acao.BLOQUEIO, c + lat * 0.9) < 0.0, "longe de lado: não toca")
+	verificar(ct.qualidade(jog, Atleta.Acao.BLOQUEIO, c + Vector3(0, 0.45, 0)) < 0.0, "muito acima: não toca")
 	_desmontar()
 
 

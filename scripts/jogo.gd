@@ -22,9 +22,6 @@ var _rotulo_fps: Label
 var som: SomJogo
 var feedback: FeedbackJogo
 var _salto_de_ataque := false
-## Bloqueio assistido: apertou na rede no chão → o pulo sai sozinho na hora do ataque.
-var _bloqueio_programado := false
-var _t_bloqueio_prog := 0.0
 ## Levantar pulando: segurar o botão de ação na hora de levantar carrega o pulo; soltar salta
 ## e o toque continua armado no ar.
 var _salto_para_levantar := false
@@ -475,8 +472,6 @@ func _ao_apertar(id: StringName) -> void:
 				if not modo.saque_lancado():
 					_carregando_saque = true
 					_forca_saque = 0.0
-			elif jogador.no_chao() and _vai_bloquear():
-				_programar_bloqueio()
 			elif jogador.no_chao():
 				# Segurar ATAQUE no chão carrega o pulo; soltar salta (e a batida fica armada).
 				_salto_de_ataque = true
@@ -540,64 +535,6 @@ func _hora_de_bloquear() -> bool:
 	var c := modo.contexto
 	return c.fase == ContextoJogo.Fase.BOLA_EM_JOGO and c.lado_posse == -jogador.lado \
 		and c.toques_lado >= 2 and absf(jogador.posicao_fisica().z) < DIST_REDE_BLOQUEIO * FATOR_ZONA_BLOQUEIO
-
-
-## Bloqueio assistido: um toque no botão perto da rede deixa o bloqueio "armado". O pulo sai
-## sozinho (salto máximo) quando o atacante adversário sobe ou a bola chega na rede, e o corpo
-## desliza para a frente do atacante. Assim dá para bloquear sem acertar o tempo no dedo.
-func _programar_bloqueio() -> void:
-	_bloqueio_programado = true
-	_t_bloqueio_prog = 0.0
-	_mostrar("BLOQUEIO ARMADO", 0.8)
-
-
-func _atualizar_bloqueio_programado() -> void:
-	if jogador.controlado_por_bot:
-		_bloqueio_programado = false
-		return
-	var no_ar_bloqueando := jogador.estado == Atleta.Estado.AR and jogador.acao == Atleta.Acao.BLOQUEIO
-	if _bloqueio_programado or no_ar_bloqueando:
-		_deslizar_para_bloqueio()
-	if not _bloqueio_programado:
-		return
-	_t_bloqueio_prog += _dt_real
-	if _t_bloqueio_prog > controles_cfg.espera_max_bloqueio_s or not _vai_bloquear():
-		_bloqueio_programado = false
-		return
-	if not jogador.no_chao():
-		_bloqueio_programado = false
-		return
-	if _momento_de_saltar_bloqueio() and jogador.saltar_agora(1.0):
-		_bloqueio_programado = false
-		jogador.iniciar_acao(Atleta.Acao.BLOQUEIO)
-
-
-## Hora do pulo: um adversário perto da rede já subiu (e está quase no topo do salto) ou a bola
-## que vem para o nosso lado chega na rede em instantes.
-func _momento_de_saltar_bloqueio() -> bool:
-	# Antes do levantamento quem pula na rede é o levantador: só o 3º toque é ataque.
-	var ja_levantou := modo.contexto.toques_de(-jogador.lado) >= 2
-	for a in modo.contexto.atletas_do_lado(-jogador.lado):
-		if ja_levantou and a.estado == Atleta.Estado.AR and absf(a.posicao_fisica().z) < DIST_REDE_BLOQUEIO \
-				and a.velocidade.y < controles_cfg.vel_subida_atacante_bloqueio:
-			return true
-	var f := bola.fisica
-	var vz := f.velocidade.z * jogador.lado
-	if vz > 0.0:
-		var t_rede := -f.posicao.z * jogador.lado / vz
-		if t_rede >= 0.0 and t_rede < controles_cfg.tempo_bola_rede_bloqueio_s:
-			return true
-	return false
-
-
-## Empurra o jogador de lado até a frente do provável atacante (sem tirar o controle).
-func _deslizar_para_bloqueio() -> void:
-	var alvo := _ponto_bloqueio()
-	var dx := alvo.x - jogador.posicao_fisica().x
-	if absf(dx) < 0.05:
-		return
-	var passo := signf(dx) * minf(absf(dx), controles_cfg.ima_bloqueio_velocidade * _dt_real)
-	jogador.empurrar(Vector3(passo, 0.0, 0.0))
 
 
 ## Onde bloquear: na rede, na frente do adversário mais perto da bola (o provável atacante).
@@ -771,7 +708,6 @@ func _process(delta: float) -> void:
 		_salto_de_ataque = false  # ex.: reposicionado entre rallies sem aterrissar
 	_atualizar_saque()
 	_atualizar_pulo_de_levantar()
-	_atualizar_bloqueio_programado()
 	# Rede de segurança: pulo "segurado" sem nenhum dedo nos botões de pulo/ataque solta sozinho
 	# (o saque em viagem salta sozinho e fica de fora).
 	# (Com o bot no controle do atleta do jogador, quem segura o pulo é o cérebro dele.)

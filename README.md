@@ -33,6 +33,16 @@ Foco em leitura de jogada, timing e decisão, com física, medidas e tempos do v
 
 O botão de ação pisca quando há uma jogada para fazer. Um **anel em volta da bola** mostra onde ela está e a distância até a sua mão (dourado = já dá para alcançar); com a bola fora da tela, uma seta aponta para ela.
 
+### Novidades da v0.11.1
+
+- **Bloqueio como antes:** segure AÇÃO na rede para carregar e solte para pular (sem pulo automático).
+  As mãos agora são uma "parede" (largura das mãos e altura dos antebraços), mais fácil de acertar.
+- **Bola na cabeça:** ao RECEBER uma bola que passaria por cima da manchete, o jogador recebe de toque
+  e manda para o levantador.
+- **Menos ímã:** o puxão na recepção e no levantamento ficou bem fraco (e o alcance um pouco menor).
+- **Peixinho:** joga a bola para cima e perto, dando tempo de um colega pegar.
+- **Bola no corpo:** sobe em vez de voar longe.
+
 ### Novidades da v0.11
 
 - **Menos botões:** na partida ficam só AÇÃO, RECEBER e MERGULHO (e "BOLA!" quando dá para pedir).

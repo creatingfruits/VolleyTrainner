@@ -215,15 +215,6 @@ func _saltar() -> void:
 
 
 ## Salta já, sem carregar (bloqueio assistido do jogador). Devolve false se não está no chão.
-func saltar_agora(carga_salto := 1.0) -> bool:
-	if not no_chao():
-		return false
-	carga = carga_salto
-	_rapidez_inicio_carga = 0.0
-	_saltar()
-	return true
-
-
 func _iniciar_peixinho() -> bool:
 	if not no_chao():
 		return false

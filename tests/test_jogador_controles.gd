@@ -146,3 +146,19 @@ func test_pausa_e_configuracoes() -> void:
 
 func test_vozes_numa_partida() -> void:
 	_conferir("test_vozes_numa_partida")
+
+
+func test_bola_na_cabeca_recebe_de_toque() -> void:
+	_conferir("test_bola_na_cabeca_recebe_de_toque")
+
+
+func test_bola_baixa_continua_manchete() -> void:
+	_conferir("test_bola_baixa_continua_manchete")
+
+
+func test_hitbox_do_bloqueio() -> void:
+	_conferir("test_hitbox_do_bloqueio")
+
+
+func test_peixinho_joga_a_bola_para_cima() -> void:
+	_conferir("test_peixinho_joga_a_bola_para_cima")

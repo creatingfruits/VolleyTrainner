@@ -478,7 +478,7 @@ func armar_jogador(acao: Atleta.Acao) -> void:
 	# 2º toque no mesmo botão com a ação já armada: faz agora (manual), sem esperar.
 	if acao == acao_armada_jogador and acao != Atleta.Acao.ATAQUE and jogador.acao == Atleta.Acao.NENHUMA:
 		acao_armada_jogador = Atleta.Acao.NENHUMA
-		jogador.iniciar_acao(acao)
+		jogador.iniciar_acao(acao_para_bola(acao))
 		return
 	_dist_min_armada = INF
 	# Quem aperta toque/manchete assume a bola ("minha!"): os bots do time saem da frente.
@@ -560,6 +560,34 @@ func prever_chegada(altura: float) -> Dictionary:
 	return {}
 
 
+## RECEBER com a bola na altura da cabeça: se a manchete não alcança (a bola passaria por cima
+## e cairia atrás), recebe de toque, como na vida real.
+func acao_para_bola(acao: Atleta.Acao) -> Atleta.Acao:
+	if acao != Atleta.Acao.MANCHETE or not bola.ativa or not jogador.no_chao():
+		return acao
+	if contato.qualidade(jogador, Atleta.Acao.TOQUE, bola.fisica.posicao) < 0.0:
+		return acao
+	if bola.fisica.posicao.y < jogador.config.altura * jogador.controles.fracao_altura_toque_recepcao:
+		return acao
+	return acao if manchete_alcanca() else Atleta.Acao.TOQUE
+
+
+## A bola ainda passa pela zona da manchete do jogador (parado onde está)?
+func manchete_alcanca() -> bool:
+	if _sim_ima == null:
+		_sim_ima = FisicaBola.new(config_bola, quadra)
+	_sim_ima.copiar_de(bola.fisica)
+	var alvo := jogador.ponto_contato(Atleta.Acao.MANCHETE)
+	var r := jogador.raio_contato(Atleta.Acao.MANCHETE)
+	var t := 0.0
+	while t < jogador.controles.previsao_toque_recepcao_s:
+		if _sim_ima.posicao.distance_to(alvo) <= r:
+			return true
+		_sim_ima.passo(PREVISAO_IMA_PASSO_S)
+		t += PREVISAO_IMA_PASSO_S
+	return false
+
+
 ## Ímã de posição: com toque/manchete armados e a bola vindo, o corpo é puxado (devagar, só
 ## perto) para onde a mão precisa estar. Em 1ª pessoa é difícil acertar o ponto de contato
 ## no olho; o jogador ainda decide para onde ir, quando bater e a mira.
@@ -606,6 +634,7 @@ func _disparar_armado(dt: float) -> void:
 		return
 	if not bola.ativa or jogador.acao != Atleta.Acao.NENHUMA:
 		return
+	acao_armada_jogador = acao_para_bola(acao_armada_jogador)
 	var q := contato.qualidade(jogador, acao_armada_jogador, bola.fisica.posicao)
 	# Qualidade prevista no próximo passo: se vai cair (ou a bola vai sair do alcance),
 	# agora é o melhor ponto. Sem isso uma bola rápida atravessava o alcance sem batida.
@@ -879,6 +908,8 @@ func alvo_jogador(acao: Atleta.Acao) -> Vector3:
 				return jogador.ponto_mirado(quadra)  # 3º toque: manda para o outro lado
 			return zona_levantador(lado)
 		Atleta.Acao.TOQUE:
+			if contexto.toques_de(lado) == 0 and escolha_levantamento < 0:
+				return zona_levantador(lado)  # recepção de toque: vai para o levantador
 			return _alvo_toque_jogador()
 	return jogador.ponto_mirado(quadra)
 
@@ -919,8 +950,8 @@ func opcoes_levantamento() -> Array[Vector3]:
 func toque_passa_bola() -> bool:
 	if escolha_levantamento == LEV_PASSAR:
 		return true
-	if escolha_levantamento >= 0:
-		return false
+	if escolha_levantamento >= 0 or contexto.toques_de(jogador.lado) == 0:
+		return false  # 1º toque do time (recepção) não passa de segunda
 	var no_ar_na_rede := not jogador.no_chao() and absf(jogador.posicao_fisica().z) < 1.5
 	if contexto.toques_de(jogador.lado) >= 2 or (no_ar_na_rede and absf(_angulo_olhar_rede()) < ANGULO_PASSAR):
 		return true

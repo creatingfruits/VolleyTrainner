@@ -30,29 +30,27 @@ extends Resource
 @export var alcance_extra_ataque_m := 0.6
 ## Toque e manchete do jogador: alcance extra (m) pelo mesmo motivo (em 1ª pessoa é difícil
 ## parar exatamente debaixo da bola).
-@export var alcance_extra_toque_m := 0.5
-@export var alcance_extra_manchete_m := 0.4
+@export var alcance_extra_toque_m := 0.42
+@export var alcance_extra_manchete_m := 0.34
 ## Bloqueio do jogador: mãos alcançam um pouco mais (m) e cobrem mais largura.
-@export var alcance_extra_bloqueio_m := 0.2
+@export var alcance_extra_bloqueio_m := 0.12
 ## A batida/toque acontece mais à frente do corpo (m a mais): a bola fica sempre na frente de quem joga.
 @export var avanco_contato_ataque_m := 0.35
 @export var avanco_contato_toque_m := 0.2
 ## Câmera lenta (fração do tempo) enquanto toque/manchete estão armados e a bola chega: dá tempo de mirar.
 @export_range(0.2, 1.0, 0.05) var camera_lenta_toque := 0.6
 
+@export_group("Recepção de toque")
+## RECEBER com a bola acima desta fração da altura do jogador e fora do alcance da manchete
+## (ela passaria por cima) vira toque. Previsão (s) usada para saber se a manchete ainda alcança.
+@export_range(0.5, 1.2, 0.01) var fracao_altura_toque_recepcao := 0.8
+@export var previsao_toque_recepcao_s := 0.6
+
 @export_group("Assistência")
 ## Ímã de posição: com toque/manchete armados, o corpo é puxado para onde a bola vai chegar.
 ## Só age dentro deste raio (m) e nesta velocidade (m/s); o jogador ainda decide quando e como bater.
-@export var ima_raio_m := 1.8
-@export var ima_velocidade := 3.2
-## Bloqueio assistido: apertar perto da rede com a bola do adversário programa o pulo, que sai
-## sozinho quando o atacante já subiu (velocidade vertical dele abaixo disto, m/s) ou quando a bola
-## está a menos deste tempo (s) da rede. Desiste depois de 'espera_max_bloqueio_s'.
-@export var vel_subida_atacante_bloqueio := 2.2
-@export var tempo_bola_rede_bloqueio_s := 0.35
-@export var espera_max_bloqueio_s := 3.0
-## Enquanto o bloqueio está programado ou no ar, o corpo desliza para a frente do atacante (m/s).
-@export var ima_bloqueio_velocidade := 2.6
+@export var ima_raio_m := 0.7
+@export var ima_velocidade := 1.1
 ## A bola é desenhada maior que a real (só o visual): fator fixo e crescimento por metro de distância.
 @export var escala_visual_bola := 1.35
 @export var escala_bola_por_metro := 0.035

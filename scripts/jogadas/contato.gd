@@ -93,12 +93,33 @@ func _init(contato: ConfigContato, bola: ConfigBola, quadra: ConfigQuadra, semen
 
 ## Qualidade 0–1 do contato se a bola estiver na zona; -1 se estiver fora.
 func qualidade(atleta: Atleta, a: Atleta.Acao, pos_bola: Vector3) -> float:
+	# A "parede de mãos" vale para quem tem alcance extra de bloqueio (o jogador humano); os bots
+	# seguem com a zona redonda de sempre (equilíbrio das partidas entre bots).
+	if a == Atleta.Acao.BLOQUEIO and atleta.alcance_extra_bloqueio > 0.0:
+		return _qualidade_bloqueio(atleta, pos_bola)
 	var d := pos_bola.distance_to(atleta.ponto_contato(a))
 	var r := atleta.raio_contato(a)
 	if d > r:
 		return -1.0
 	var posicao := 1.0 - (d / r) * (d / r)
 	return clampf(posicao * lerpf(0.55, 1.0, atleta.config.tecnica), 0.0, 1.0)
+
+
+## Bloqueio: as mãos formam uma "parede" (largura das mãos × altura dos braços × um pouco de
+## profundidade) em vez de uma bolinha: a bola que passa pelas mãos ou pelos antebraços é tocada.
+## Melhor no meio das mãos, pior na ponta dos dedos.
+func _qualidade_bloqueio(atleta: Atleta, pos_bola: Vector3) -> float:
+	var centro := atleta.ponto_contato(Atleta.Acao.BLOQUEIO)
+	var f := atleta.frente()
+	var rel := pos_bola - centro
+	var largura := cfg.meia_largura_maos + cfg.folga_mao_bloqueio_m + atleta.alcance_extra_bloqueio
+	var lat := absf(rel.dot(f.cross(Vector3.UP)))
+	if lat > largura or rel.y > cfg.folga_mao_bloqueio_m + 0.1 \
+			or rel.y < -cfg.altura_bracos - cfg.folga_mao_bloqueio_m \
+			or absf(rel.dot(f)) > cfg.profundidade_maos_bloqueio_m + cfg.folga_mao_bloqueio_m:
+		return -1.0
+	var borda := lat / largura
+	return clampf((1.0 - borda * borda) * lerpf(0.55, 1.0, atleta.config.tecnica), 0.05, 1.0)
 
 
 ## Tenta o contato agora. 'alvo' é o ponto no chão (ou na rede, para o levantamento)
@@ -127,7 +148,7 @@ func tentar(atleta: Atleta, fisica: FisicaBola, alvo: Vector3, res: Resultado) -
 		Atleta.Acao.MANCHETE:
 			_manchete(atleta, fisica, alvo, q, cfg.apice_manchete, cfg.erro_manchete, res)
 		Atleta.Acao.PEIXINHO:
-			_manchete(atleta, fisica, alvo, q * 0.8, cfg.apice_peixinho, cfg.erro_peixinho, res)
+			_peixinho(atleta, fisica, alvo, q, res)
 		Atleta.Acao.TOQUE:
 			_toque(atleta, fisica, alvo, q, res)
 		Atleta.Acao.ATAQUE:
@@ -176,8 +197,29 @@ func _manchete(atleta: Atleta, fisica: FisicaBola, alvo: Vector3, q: float, apic
 	res.velocidade = FisicaBola.resolver_por_altura(cfg_bola, cfg_quadra, fisica.posicao, destino, ap)
 
 
+## Peixinho: salvar a bola é jogá-la para CIMA, perto de onde ela estava, puxando só um pouco
+## para o alvo (meio da quadra/levantador). Assim dá tempo de um colega chegar nela.
+func _peixinho(atleta: Atleta, fisica: FisicaBola, alvo: Vector3, q: float, res: Resultado) -> void:
+	var p := fisica.posicao
+	var para_alvo := Vector3(alvo.x - p.x, 0.0, alvo.z - p.z)
+	var destino := p + para_alvo.limit_length(cfg.dist_max_peixinho_m)
+	# Erro pequeno: pior contato = espalha um pouco mais, mas sem mandar a bola longe.
+	destino += _erro(q, cfg.erro_peixinho).limit_length(cfg.dist_max_peixinho_m)
+	# Nunca manda para o outro lado sem querer (a bola salva fica do lado de quem mergulhou).
+	if destino.z * float(atleta.lado) < cfg.dist_min_rede_levantamento:
+		destino.z = cfg.dist_min_rede_levantamento * float(atleta.lado)
+	destino.y = fisica.raio()
+	var ap := maxf(cfg.apice_peixinho * lerpf(0.85, 1.0, q), p.y + 1.5)
+	res.velocidade = FisicaBola.resolver_por_altura(cfg_bola, cfg_quadra, p, destino, ap)
+
+
 func _toque(atleta: Atleta, fisica: FisicaBola, alvo: Vector3, q: float, res: Resultado) -> void:
-	var destino := alvo + _erro(q, cfg.erro_toque)
+	# Bola forte vinda do adversário recebida de toque (ex.: ataque na altura da cabeça) é
+	# difícil de controlar. Passe do próprio time (indo para a rede) não entra.
+	var extra := 0.0
+	if fisica.velocidade.z * float(atleta.lado) > 0.0:
+		extra = maxf(fisica.velocidade.length() - cfg.limite_vel_controle, 0.0) * cfg.erro_por_mps
+	var destino := alvo + _erro(q, cfg.erro_toque) + _erro(0.0, extra)
 	destino.y = fisica.raio()
 	# Levantamento (alvo do próprio lado): o erro não joga a bola colada/por cima da rede.
 	if not _alvo_do_outro_lado(atleta, alvo):
