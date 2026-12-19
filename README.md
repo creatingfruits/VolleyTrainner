@@ -33,6 +33,17 @@ Foco em leitura de jogada, timing e decisão, com física, medidas e tempos do v
 
 O botão de ação pisca quando há uma jogada para fazer. Um **anel em volta da bola** mostra onde ela está e a distância até a sua mão (dourado = já dá para alcançar); com a bola fora da tela, uma seta aponta para ela.
 
+### Novidades da v0.10
+
+- **Ataque muito mais forte e rápido** (até ~95 km/h) e mira mais precisa. Tipos de golpe no botão pequeno: **CORTADA**, **EXPLORAR** (bate na mão de fora do bloqueio e a bola espirra para fora), **CORTE** (diagonal curtinha) e **MEIA** (bola de meia no fundo), além da **FINTA**. A mira mostra se vai na **DIAGONAL**, **PARALELA**, **MEIO** ou **FORA**.
+- Hitbox dos jogadores: bloqueio passivo (a bola bate nas mãos de quem está no ar na rede) e bola que bate no corpo.
+- Levantamento procura você e sobe um pouco mais alto quando é para o jogador; toque mais preciso; nova jogada **bola chutada** na ponta.
+- Animações baseadas nos vídeos de 4x4: base de defesa mais baixa e larga, braço em "arco e flecha" na cortada, câmera em 1ª pessoa que afunda no pouso e inclina ao correr de lado.
+- **Pausa** (botão II, voltar do celular ou sair do app) com continuar, configurações, como jogar, reiniciar e menu.
+- **Configurações** salvas no aparelho: qualidade gráfica (leve/equilibrada/bonita), efeitos, tremor, câmera lenta, balanço da cabeça, sensibilidade, inverter olhar, tamanho dos botões, vibração, FPS e 4 volumes.
+- Menu principal redesenhado.
+- **Vozes dos jogadores** gravadas na ElevenLabs (3 vozes, 18 frases): "Minha!", "Deixa!", "Bola!", "De graça!", "Finta!", "Bloqueio duplo!", "Pega!", "Desgraçado!", "Fora!", "Cobre!", "Tá dentro!"… Sons das batidas com eco da quadra.
+
 ### Novidades da v0.9
 
 - O levantador **levanta para você**: antes quase nunca, agora divide o jogo e prioriza quem pede **BOLA!** (botão ou correndo para a rede). Aviso **SUA BOLA!** e marca **IR ATACAR** no chão.
@@ -102,3 +113,4 @@ Release com o APK e as screenshots → GitHub Pages.
 ## Créditos de assets
 Nenhum asset externo até agora; tudo é gerado por código.
 Os sons (`assets/sons/`) são sintetizados pelo próprio projeto (`tools/gerar_sons.py`) e são CC0.
+As vozes dos jogadores (`assets/vozes/`) foram geradas na ElevenLabs pelo dono do projeto (ver `assets/vozes/LEIA-ME.md`).
