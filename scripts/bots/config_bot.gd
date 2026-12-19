@@ -162,6 +162,12 @@ enum PreferenciaBloqueio { SIMPLES, DUPLO, MISTO }
 ## Chances de efeito: de lado (fugir das mãos do bloqueio) e para baixo (mergulha atrás do bloqueio).
 @export_range(0.0, 1.0, 0.01) var chance_efeito_lado := 0.0
 @export_range(0.0, 1.0, 0.01) var chance_efeito_baixo := 0.0
+## Golpes: corte (ângulo fechado e curto, contra bloqueio na diagonal) e meia (roll shot por
+## cima do bloqueio, contra defesa recuada). Explorar o bloqueio vem do tipo de ataque.
+@export_range(0.0, 1.0, 0.01) var chance_golpe_corte := 0.0
+@export_range(0.0, 1.0, 0.01) var chance_golpe_meia := 0.0
+## Velocidade máxima da cortada dos bots deste nível (km/h).
+@export var ataque_kmh := 80.0
 ## Defensor de fundo mais perto da rede que isso (m) conta como "defesa adiantada".
 @export var profundidade_defesa_adiantada := 4.5
 

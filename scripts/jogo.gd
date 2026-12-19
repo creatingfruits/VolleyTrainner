@@ -86,6 +86,11 @@ const FATOR_ZONA_BLOQUEIO := 1.5
 const DIST_BOLA_NOSSO_LADO_M := 0.3
 ## ...e vindo para o nosso fundo a mais que isto (m/s).
 const VEL_BOLA_VINDO_MS := 0.5
+## Leitura da direção do ataque (frações da meia largura): atacante na ponta, quanto a bola cruza
+## para ser diagonal e quão perto da lateral é paralela.
+const LIMITE_PONTA_ATAQUE := 0.35
+const LIMITE_DIAGONAL_ATAQUE := 0.6
+const LIMITE_PARALELA_ATAQUE := 0.55
 ## Distância da rede (m) do marcador de bloqueio.
 const DIST_MARCADOR_BLOQUEIO := 0.5
 const COR_OPCAO := Color(0.78, 0.82, 0.95, 0.55)
@@ -245,7 +250,7 @@ func _ao_chip(id: StringName) -> void:
 		[&"atacar", &"chip_a"]:
 			modo.forca_ataque_jogador = (modo.forca_ataque_jogador + 1) % OpcoesAtaque.FORCAS.size()
 		[&"atacar", &"chip_b"]:
-			modo.efeito_jogador = ((int(modo.efeito_jogador) + 1) % OpcoesAtaque.NOMES_EFEITO.size()) as OpcoesAtaque.Efeito
+			modo.golpe_jogador = ((int(modo.golpe_jogador) + 1) % OpcoesAtaque.NOMES_GOLPE.size()) as OpcoesAtaque.Golpe
 		[&"atacar", &"chip_c"]:
 			modo.finta_jogador = not modo.finta_jogador
 
@@ -463,7 +468,7 @@ func _atualizar_botoes_levantamento() -> void:
 		_:
 			_chips(true, true, true)
 			controles.renomear_botao(&"chip_a", OpcoesAtaque.NOMES_FORCA[modo.forca_ataque_jogador])
-			controles.renomear_botao(&"chip_b", OpcoesAtaque.NOMES_EFEITO[int(modo.efeito_jogador)])
+			controles.renomear_botao(&"chip_b", OpcoesAtaque.NOMES_GOLPE[int(modo.golpe_jogador)])
 			controles.renomear_botao(&"chip_c", "✓ FINTA" if modo.finta_jogador else "FINTA")
 
 
@@ -621,14 +626,32 @@ func _atualizar_marcadores() -> void:
 		_marcador.esconder()
 
 
-## Texto do marcador de mira do ataque com as escolhas do jogador (força, efeito, finta).
+## Texto do marcador de mira do ataque: golpe e força escolhidos + direção lida da mira
+## (DIAGONAL, PARALELA, MEIO ou FORA!).
 func _texto_ataque() -> String:
 	if modo.finta_jogador:
 		return "FINTA"
-	var t: String = OpcoesAtaque.NOMES_FORCA[modo.forca_ataque_jogador]
-	if modo.efeito_jogador != OpcoesAtaque.Efeito.RETO:
-		t += " · " + OpcoesAtaque.NOMES_EFEITO[int(modo.efeito_jogador)]
-	return t
+	var t: String = OpcoesAtaque.NOMES_GOLPE[int(modo.golpe_jogador)]
+	if modo.golpe_jogador == OpcoesAtaque.Golpe.EXPLORAR:
+		return t + (" · MÃO DE FORA" if modo.passagem_explorar(jogador) != Vector3.INF else " · PARALELA")
+	if modo.golpe_jogador == OpcoesAtaque.Golpe.CORTADA:
+		t = OpcoesAtaque.NOMES_FORCA[modo.forca_ataque_jogador]
+	return t + " · " + direcao_ataque(jogador.posicao_fisica(), jogador.ponto_mirado(quadra))
+
+
+## Nome da direção de um ataque saindo de 'origem' para 'alvo' (no chão do outro lado).
+func direcao_ataque(origem: Vector3, alvo: Vector3) -> String:
+	if not quadra.ponto_dentro(alvo, 0.0):
+		return "FORA!"
+	var hw := quadra.meia_largura()
+	var dx := alvo.x - origem.x
+	var cruzou := absf(origem.x) > hw * LIMITE_PONTA_ATAQUE and signf(dx) != signf(origem.x) \
+		and absf(dx) > hw * LIMITE_DIAGONAL_ATAQUE
+	if cruzou:
+		return "DIAGONAL"
+	if absf(alvo.x) > hw * LIMITE_PARALELA_ATAQUE and signf(alvo.x) == signf(origem.x):
+		return "PARALELA"
+	return "MEIO"
 
 
 ## Levantamento: mostra os 4 alvos; o escolhido pelo olhar fica dourado com o nome.

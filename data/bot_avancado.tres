@@ -61,3 +61,6 @@ folga_levantamento_ruim = 1.8
 distancia_max_atacante_levantamento = 5.0
 amostras_alvo_saque = 8
 chance_saque_na_brecha = 0.85
+ataque_kmh = 90.0
+chance_golpe_corte = 0.2
+chance_golpe_meia = 0.15

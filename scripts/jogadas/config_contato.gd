@@ -22,8 +22,9 @@ extends Resource
 
 @export_group("Ataque")
 ## Fração mínima da velocidade máxima com contato ruim.
-@export var fracao_vel_ataque_min := 0.55
-@export var erro_ataque := 2.5
+@export var fracao_vel_ataque_min := 0.72
+## Erro de mira (m) da cortada com contato zero (o contato perfeito erra quase nada).
+@export var erro_ataque := 1.4
 @export var giro_ataque_rps := 6.0
 ## Efeitos escolhidos pelo atacante: giro de lado (a bola curva) e giro "para baixo" (mergulha).
 @export var giro_ataque_lado_rps := 10.0
@@ -35,6 +36,50 @@ extends Resource
 @export var apice_finta_extra := 0.9
 ## Largada (toque de dedos por cima do bloqueio): velocidade (m/s) e ápice extra.
 @export var vel_largada := 6.5
+
+@export_group("Golpes de ataque")
+## CORTE (golpe de punho em ângulo fechado): fração da velocidade, distância máxima da rede (m)
+## onde a bola cai e giro (rps).
+@export var fracao_vel_corte := 0.78
+@export var dist_max_corte := 3.4
+@export var giro_corte_rps := 10.0
+## MEIA (roll shot): fração da velocidade e giro para frente (rps): passa alto e mergulha no fundo.
+@export var fracao_vel_meia := 0.5
+@export var giro_meia_rps := 14.0
+@export var dist_min_meia := 4.5
+## EXPLORAR: erro (m) do ponto de passagem na mão do bloqueio com contato zero.
+@export var erro_explorar := 0.35
+## EXPLORAR sem bloqueio no ar: vira paralela forte a esta distância (m) da lateral.
+@export var margem_paralela_explorar := 0.6
+
+@export_group("Bloqueio explorado (bola na mão e fora)")
+## Chance de a bola espirrar para fora quando o atacante explora de propósito
+## (base + bônus × qualidade do ataque − redução × qualidade do bloqueio).
+@export_range(0.0, 1.0, 0.01) var chance_explorar_base := 0.55
+@export_range(0.0, 1.0, 0.01) var chance_explorar_bonus := 0.35
+@export_range(0.0, 1.0, 0.01) var chance_explorar_reducao := 0.3
+## Bola na ponta da mão (borda da área do bloqueio, 0–1) sem querer: chance de escapar também.
+@export_range(0.0, 1.0, 0.01) var borda_mao_escapa := 0.7
+@export_range(0.0, 1.0, 0.01) var chance_escapa_borda := 0.45
+## Bola explorada: fração da velocidade que continua, subida (m/s) e saída lateral (m/s).
+@export var fracao_vel_explorada := 0.55
+@export var subida_explorada := 3.2
+@export var saida_lateral_explorada := 5.0
+
+@export_group("Área de contato do corpo (hitbox)")
+## Bloqueio passivo: no ar perto da rede, a bola que bate nas mãos levantadas desvia mesmo sem
+## apertar o botão na hora. Meia largura das mãos (m) e altura das mãos abaixo do alcance (m).
+@export var meia_largura_maos := 0.38
+@export var altura_bracos := 0.5
+@export var dist_rede_bloqueio_passivo := 1.0
+## Qualidade máxima do bloqueio passivo (sem tempo certo o bloqueio é pior).
+@export_range(0.0, 1.0, 0.01) var qualidade_bloqueio_passivo := 0.7
+## Bola no corpo: só bola forte (m/s) que vem na direção do atleta; raio do tronco (m).
+@export var vel_min_bola_corpo := 13.0
+@export var raio_tronco := 0.24
+## Bola no corpo: quanto da velocidade volta e a subida extra (m/s).
+@export var amortecimento_corpo := 0.3
+@export var subida_corpo := 3.5
 
 ## Golpes (saque/ataque) com qualidade acima disso sempre passam a rede (o atleta "garante").
 @export_range(0.0, 1.0, 0.01) var qualidade_garante_rede := 0.45

@@ -47,7 +47,7 @@ extends Resource
 ## 0–1: quanto o contato erra pouco (afeta a dispersão da bola).
 @export_range(0.0, 1.0, 0.01) var tecnica := 0.75
 ## Velocidade de ataque máxima com contato perfeito (km/h).
-@export var ataque_kmh_max := 72.0
+@export var ataque_kmh_max := 80.0
 @export var saque_kmh_max := 62.0
 @export var destro := true
 

@@ -2,7 +2,7 @@
 ## distribuição do levantador quando o jogador humano é um dos atacantes.
 extends CasoTeste
 
-const RALLIES := 24
+const RALLIES := 40
 var form: Formacao4x4 = load("res://data/formacao_4x4.tres")
 var _cache := {}
 

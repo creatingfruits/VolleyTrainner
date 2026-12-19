@@ -43,15 +43,17 @@ func _uma_partida(indice: int) -> void:
 	var ultimo_sacador := {}  # lado -> id do sacador anterior
 	var sacador_rally := [null]
 	var vencedor_anterior := [0]
+	var lado_sacador_anterior := [0]
 	modo.contato_feito.connect(func(a, ac, _q):
 		if ac == Atleta.Acao.SAQUE_BATER and modo.arbitro.ultimo_tipo == Arbitro.Tipo.SAQUE:
 			saques_lado[a.lado] += 1
-			# Mesmo time sacando de novo (ganhou o rally anterior): o sacador não muda.
-			if vencedor_anterior[0] == a.lado and ultimo_sacador.has(a.lado) \
+			# Mesmo time sacando de novo (sacou E ganhou o rally anterior): o sacador não muda.
+			if vencedor_anterior[0] == a.lado and lado_sacador_anterior[0] == a.lado and ultimo_sacador.has(a.lado) \
 					and ultimo_sacador[a.lado] != a.id_jogador:
 				_problemas.append("partida %d: time %d manteve o saque mas trocou de sacador (%d -> %d)"
 					% [indice, a.lado, ultimo_sacador[a.lado], a.id_jogador])
 			ultimo_sacador[a.lado] = a.id_jogador
+			lado_sacador_anterior[0] = a.lado
 		if modo.arbitro.toques > modo.regras.max_toques and modo.arbitro.rally_ativo:
 			_problemas.append("partida %d: %d toques sem falta" % [indice, modo.arbitro.toques]))
 	modo.arbitro.ponto.connect(func(l, m, _d):

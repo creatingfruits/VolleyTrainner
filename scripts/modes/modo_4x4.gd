@@ -30,6 +30,10 @@ const ATRASO_MAX_REACAO_S := 0.25
 const AVISO_CEDO_S := 1.2
 ## Cortada acima desta velocidade da bola (m/s) conta como "cortada forte" (som/efeito).
 const VEL_CORTADA_FORTE_MS := 20.0
+## EXPLORAR: bloqueador até esta distância lateral (m) da bola serve de alvo; mira nesta fração
+## da meia largura das mãos (a ponta dos dedos de fora).
+const DIST_MAX_BLOQUEIO_EXPLORAR_M := 2.2
+const FRACAO_MAO_EXPLORAR := 0.85
 ## Se a bola passou a menos disso (m) da mão sem entrar no alcance, o aviso é "Longe!" e não "Cedo!".
 const DIST_AVISO_LONGE_M := 2.0
 ## Previsão para o ímã de posição: até onde simular (s), passo (s) e de quanto em quanto tempo refazer (s).
@@ -79,6 +83,7 @@ var _bloqueio_no_ataque := false
 var forca_ataque_jogador := OpcoesAtaque.FORCAS.size() - 1
 var finta_jogador := false
 var efeito_jogador: OpcoesAtaque.Efeito = OpcoesAtaque.Efeito.RETO
+var golpe_jogador: OpcoesAtaque.Golpe = OpcoesAtaque.Golpe.CORTADA
 
 var _pausa := 0.0
 var _proxima_fase := ContextoJogo.Fase.PREPARANDO_SAQUE
@@ -190,6 +195,7 @@ func _config_bot_atleta(papel: int, id: int) -> ConfigAtleta:
 		_: c.altura = rng.randf_range(1.80, 1.94)
 	c.impulsao = rng.randf_range(0.45, 0.62)
 	c.tecnica = config_bot.tecnica
+	c.ataque_kmh_max = config_bot.ataque_kmh
 	c.destro = rng.randf() > 0.15
 	return c
 
@@ -602,6 +608,22 @@ func _verificar_contatos() -> void:
 		if contato.tentar(a, bola.fisica, alvo, _res):
 			_aplicar_contato(a)
 			return  # um contato por passo
+	_verificar_contatos_passivos()
+
+
+## Área de contato do corpo: a bola que bate nas mãos levantadas (bloqueio na rede) ou no tronco
+## de quem está no caminho conta como toque, mesmo sem apertar o botão. Só para o time que recebe.
+func _verificar_contatos_passivos() -> void:
+	var u := contexto.ultimo_toque
+	var saque := contexto.tipo_ultimo_toque == Atleta.Acao.SAQUE_BATER
+	for a in contexto.atletas:
+		if (u != null and u.lado == a.lado) or a.estado == Atleta.Estado.PEIXINHO or a.estado == Atleta.Estado.CAIDO:
+			continue
+		if saque and not a.no_chao():
+			continue  # bloquear o saque é falta: as mãos levantadas não contam
+		if contato.tentar_passivo(a, bola.fisica, _res):
+			_aplicar_contato(a)
+			return
 
 
 func _aplicar_contato(a: Atleta) -> void:
@@ -674,11 +696,36 @@ func _avisar_levantamento_para_jogador(a: Atleta) -> void:
 
 ## Escolhas de ataque de quem vai bater: o jogador (botões pequenos) ou o cérebro do bot.
 func _opcoes_ataque_de(a: Atleta) -> OpcoesAtaque:
+	var op: OpcoesAtaque = null
 	if a == jogador and not jogador.controlado_por_bot:
-		return OpcoesAtaque.com(OpcoesAtaque.FORCAS[forca_ataque_jogador], finta_jogador, efeito_jogador)
-	if cerebros.has(a):
-		return cerebros[a].opcoes_ataque
-	return null
+		op = OpcoesAtaque.com(OpcoesAtaque.FORCAS[forca_ataque_jogador], finta_jogador, efeito_jogador, golpe_jogador)
+	elif cerebros.has(a):
+		op = cerebros[a].opcoes_ataque
+	if op != null and op.golpe == OpcoesAtaque.Golpe.EXPLORAR and a.acao == Atleta.Acao.ATAQUE:
+		op.passagem = passagem_explorar(a)
+	return op
+
+
+## EXPLORAR: ponto da mão de fora do bloqueador mais perto da bola (no ar, na rede). A "mão de
+## fora" é a do lado da lateral mais próxima; bloqueador no meio usa o lado do ataque. INF = ninguém no ar.
+func passagem_explorar(atacante: Atleta) -> Vector3:
+	var p := bola.fisica.posicao
+	var melhor: Atleta = null
+	var melhor_d := INF
+	for b in contexto.atletas:
+		if b.lado == atacante.lado or b.no_chao() or absf(b.posicao_fisica().z) > contato_cfg.dist_rede_bloqueio_passivo:
+			continue
+		var d := absf(b.posicao_fisica().x - p.x)
+		if d < melhor_d and d < DIST_MAX_BLOQUEIO_EXPLORAR_M:
+			melhor_d = d
+			melhor = b
+	if melhor == null:
+		return Vector3.INF
+	var centro := melhor.ponto_contato(Atleta.Acao.BLOQUEIO)
+	var fora := signf(centro.x) if absf(centro.x) > 0.8 else signf(p.x - centro.x)
+	if fora == 0.0:
+		fora = 1.0
+	return Vector3(centro.x + fora * contato_cfg.meia_largura_maos * FRACAO_MAO_EXPLORAR, centro.y - 0.05, centro.z)
 
 
 ## Avisa o que acabou de acontecer para sons, efeitos e animações (ver `jogada_especial`).
@@ -692,8 +739,16 @@ func _emitir_jogada_especial(a: Atleta) -> void:
 					_bloqueio_no_ataque = true
 			if _res.finta:
 				jogada_especial.emit(&"finta", a, p)
+			elif _res.golpe == OpcoesAtaque.Golpe.CORTE:
+				jogada_especial.emit(&"corte", a, p)
+			elif _res.golpe == OpcoesAtaque.Golpe.MEIA:
+				jogada_especial.emit(&"meia", a, p)
 			elif bola.fisica.velocidade.length() >= VEL_CORTADA_FORTE_MS:
 				jogada_especial.emit(&"cortada_forte", a, p)
+		Atleta.Acao.BLOQUEIO when _res.explorada:
+			jogada_especial.emit(&"bloqueio_explorado", a, p)
+		Atleta.Acao.MANCHETE when _res.passivo:
+			jogada_especial.emit(&"bola_no_corpo", a, p)
 		Atleta.Acao.BLOQUEIO:
 			jogada_especial.emit(&"bloqueio_ponto" if _res.qualidade >= contato_cfg.qualidade_bloqueio_ponto
 				else &"bloqueio_toque", a, p)

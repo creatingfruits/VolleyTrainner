@@ -52,3 +52,4 @@ distancia_max_atacante_levantamento = 3.0
 amostras_alvo_saque = 2
 chance_saque_na_brecha = 0.3
 z_cobertura_largada = 0.0
+ataque_kmh = 68.0

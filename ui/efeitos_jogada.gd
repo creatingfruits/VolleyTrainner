@@ -121,6 +121,20 @@ func jogada(tipo: StringName, posicao: Vector3, forca: float, qualidade: float, 
 			_texto("BLOQUEIO!", posicao, cor)
 		&"bloqueio_toque":
 			_onda(posicao, BRANCO, OndaImpacto.Estilo.ANEL, FINTA_DIAMETRO, FINTA_DURACAO, FINTA_ALFA)
+		&"bloqueio_explorado":
+			# Bola na mão de fora do bloqueio e para fora: o mérito é de quem atacou.
+			_onda(posicao, CLARO, OndaImpacto.Estilo.RAIOS, QUEBRADO_DIAMETRO, QUEBRADO_DURACAO)
+			_faisca.disparar(posicao)
+			_texto("EXPLOROU O BLOQUEIO!", posicao, CORAL if nosso else OURO)
+		&"corte":
+			_onda(posicao, cor, OndaImpacto.Estilo.ANEL, SEGUNDA_DIAMETRO, FINTA_DURACAO)
+			_texto("CORTE!", posicao, cor)
+		&"meia":
+			_onda(posicao, BRANCO, OndaImpacto.Estilo.ANEL, FINTA_DIAMETRO, FINTA_DURACAO, FINTA_ALFA)
+			_texto("BOLA DE MEIA!", posicao, cor)
+		&"bola_no_corpo":
+			_onda(posicao, BRANCO, OndaImpacto.Estilo.RAIOS, FINTA_DIAMETRO, FINTA_DURACAO)
+			_texto("NO CORPO!", posicao, BRANCO)
 		&"bloqueio_quebrado":
 			_onda(posicao, CLARO, OndaImpacto.Estilo.RAIOS, QUEBRADO_DIAMETRO, QUEBRADO_DURACAO)
 			_onda(posicao, cor, OndaImpacto.Estilo.ANEL, QUEBRADO_DIAMETRO * 1.2, QUEBRADO_DURACAO * 1.2)

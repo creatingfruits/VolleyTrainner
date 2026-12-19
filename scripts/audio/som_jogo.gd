@@ -204,8 +204,13 @@ func tocar_jogada(tipo: StringName, posicao: Vector3, forca := 1.0, qualidade :=
 		&"bloqueio_ponto":
 			tocar(BLOQUEIO_PAREDAO, posicao, 1.0)
 			tocar_2d(TORCIDA_SWELL, INTENSIDADE_TORCIDA_BLOQUEIO)
-		&"bloqueio_toque":
+		&"bloqueio_toque", &"bola_no_corpo":
 			tocar(BLOQUEIO_TOQUE, posicao, INTENSIDADE_BLOQUEIO_TOQUE)
+		&"bloqueio_explorado":
+			tocar(BLOQUEIO_TOQUE, posicao, 1.0)
+			tocar_2d(TORCIDA_SWELL, INTENSIDADE_TORCIDA_BLOQUEIO)
+		&"corte", &"meia":
+			tocar(ATAQUE_FRACO, posicao, 0.8)
 		&"bloqueio_quebrado":
 			tocar(BLOQUEIO_QUEBRADO, posicao, 1.0)
 		&"levantamento":

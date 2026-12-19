@@ -1365,6 +1365,8 @@ func _contar_jogada(acao: Atleta.Acao) -> void:
 		if op != null and acao == Atleta.Acao.ATAQUE:
 			if op.finta:
 				_contar("finta")
+			if op.golpe != OpcoesAtaque.Golpe.CORTADA:
+				_contar("golpe_" + OpcoesAtaque.NOMES_GOLPE[op.golpe].to_lower())
 			if op.efeito != OpcoesAtaque.Efeito.RETO:
 				_contar("efeito_" + OpcoesAtaque.NOMES_EFEITO[op.efeito].to_lower())
 			if not op.finta:
@@ -1570,6 +1572,16 @@ func _escolher_opcoes_ataque(pa: Vector3, alvo_local: Vector3, bloqueio: Vector2
 	op.forca = OpcoesAtaque.FORCAS[TaticaBot.sortear(pesos, cfg.variedade_jogadas * 0.5, rng_criativo)]
 	var com_bloqueio := bloqueio.y > 0.0
 	var direcional := _tipo_ataque == TaticaBot.TipoAtaque.DIAGONAL or _tipo_ataque == TaticaBot.TipoAtaque.PARALELA
+	if _tipo_ataque == TaticaBot.TipoAtaque.EXPLORAR_BLOQUEIO:
+		op.golpe = OpcoesAtaque.Golpe.EXPLORAR
+		op.forca = 1.0
+		return op
+	if com_bloqueio and _tipo_ataque == TaticaBot.TipoAtaque.DIAGONAL and rng_criativo.randf() < cfg.chance_golpe_corte:
+		op.golpe = OpcoesAtaque.Golpe.CORTE
+		return op
+	if com_bloqueio and not adiantada and rng_criativo.randf() < cfg.chance_golpe_meia:
+		op.golpe = OpcoesAtaque.Golpe.MEIA
+		return op
 	if com_bloqueio and direcional and rng_criativo.randf() < cfg.chance_efeito_baixo:
 		op.efeito = OpcoesAtaque.Efeito.BAIXO
 	elif com_bloqueio and rng_criativo.randf() < cfg.chance_efeito_lado * (0.5 + 0.5 * bloqueio.x):

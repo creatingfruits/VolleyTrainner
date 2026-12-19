@@ -6,3 +6,4 @@
 script = ExtResource("1")
 impulsao = 1.05
 carga_minima = 0.65
+ataque_kmh_max = 95.0

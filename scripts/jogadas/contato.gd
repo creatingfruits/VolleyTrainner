@@ -23,6 +23,11 @@ class Resultado:
 	var forca := 1.0
 	var finta := false
 	var efeito := 0
+	## Ataque: golpe usado (OpcoesAtaque.Golpe). Bloqueio: a bola espirrou na mão e foi para fora.
+	var golpe := 0
+	var explorada := false
+	## Contato sem apertar botão (bola bateu nas mãos levantadas ou no corpo).
+	var passivo := false
 
 
 var cfg: ConfigContato
@@ -34,6 +39,9 @@ var tipo_saque_atual := -1
 ## Escolhas do atacante da vez (força, finta, efeito). null = ataque padrão. Quem chama
 ## tentar() define antes (Modo4x4 faz isso para o jogador e para os bots).
 var opcoes_ataque: OpcoesAtaque = null
+## Último ataque batido (golpe e qualidade): o bloqueio lê isto para saber se foi explorado.
+var golpe_ultimo_ataque := -1
+var qualidade_ultimo_ataque := 0.0
 
 ## Semente usada para MIRAR o saque; a bola é lançada com outra semente, então a
 ## flutuação de verdade desvia um pouco do alvo (como no jogo real).
@@ -184,19 +192,66 @@ func _ataque(atleta: Atleta, fisica: FisicaBola, alvo: Vector3, q: float, res: R
 	var op := opcoes_ataque
 	if op != null and op.finta:
 		_finta(atleta, fisica, alvo, q, res)
+		golpe_ultimo_ataque = -1
 		return
 	var vmax := atleta.config.ataque_kmh_max / 3.6
 	var forca := 1.0 if op == null else clampf(op.forca, 0.5, 1.0)
+	var golpe := OpcoesAtaque.Golpe.CORTADA if op == null else op.golpe
 	var vel := vmax * lerpf(cfg.fracao_vel_ataque_min, 1.0, q) * forca
 	# Mais suave = mais preciso: o erro de mira encolhe com a força.
 	var erro := cfg.erro_ataque * lerpf(cfg.erro_forca_minima, 1.0, (forca - 0.5) / 0.5)
+	var efeito := OpcoesAtaque.Efeito.RETO if op == null else op.efeito
+	res.forca = forca
+	res.golpe = golpe
+	golpe_ultimo_ataque = golpe
+	qualidade_ultimo_ataque = q
+	match golpe:
+		OpcoesAtaque.Golpe.EXPLORAR:
+			if op.passagem != Vector3.INF:
+				_explorar(fisica, op.passagem, vmax * lerpf(cfg.fracao_vel_ataque_min, 1.0, q), q, res)
+				res.efeito = efeito
+				return
+			# Sem bloqueio no ar: paralela forte, rente à lateral do lado do alvo.
+			var hw := cfg_quadra.meia_largura() - cfg.margem_paralela_explorar
+			alvo.x = hw * (signf(alvo.x) if absf(alvo.x) > 0.01 else 1.0)
+		OpcoesAtaque.Golpe.CORTE:
+			vel = vmax * cfg.fracao_vel_corte * lerpf(0.85, 1.0, q)
+			# Ângulo fechado: cai curto (perto da rede) e perto da lateral mirada.
+			var zmax := cfg.dist_max_corte
+			alvo.z = signf(alvo.z) * minf(absf(alvo.z), zmax) if absf(alvo.z) > 0.01 else -float(atleta.lado) * zmax
+			efeito = OpcoesAtaque.Efeito.BAIXO
+		OpcoesAtaque.Golpe.MEIA:
+			vel = vmax * cfg.fracao_vel_meia * lerpf(0.85, 1.0, q)
+			alvo.z = signf(alvo.z) * maxf(absf(alvo.z), cfg.dist_min_meia) if absf(alvo.z) > 0.01 else -float(atleta.lado) * cfg.dist_min_meia
+			erro *= cfg.erro_forca_minima
+			efeito = OpcoesAtaque.Efeito.BAIXO
 	var destino := alvo + _erro(q, erro)
 	destino.y = fisica.raio()
-	var efeito := OpcoesAtaque.Efeito.RETO if op == null else op.efeito
-	res.giro = _giro_do_ataque(fisica.posicao, destino, efeito)
+	res.giro = _giro_do_golpe(fisica.posicao, destino, efeito, golpe)
 	res.velocidade = _golpe(fisica.posicao, destino, vel, res.giro, q)
-	res.forca = forca
 	res.efeito = efeito
+
+
+## EXPLORAR o bloqueio: bola reta e forte que passa pelo ponto da mão do bloqueador. Conta direta
+## (sem ar; o trecho até a rede é curto): v = d/t + g·t/2 na vertical.
+func _explorar(fisica: FisicaBola, passagem: Vector3, vel: float, q: float, res: Resultado) -> void:
+	var e := (1.0 - q) * cfg.erro_explorar
+	var p := passagem + Vector3(rng.randfn(0.0, e), rng.randfn(0.0, e * 0.5), 0.0)
+	var d := p - fisica.posicao
+	var t := maxf(d.length() / maxf(vel, 1.0), 0.05)
+	res.velocidade = d / t + Vector3(0.0, cfg_bola.gravidade * t * 0.5, 0.0)
+	res.giro = Vector3.ZERO
+
+
+## Giro conforme o golpe: corte com giro de lado e para frente (fecha o ângulo), meia com
+## muito giro para frente (mergulha), cortada pelo efeito escolhido.
+func _giro_do_golpe(origem: Vector3, destino: Vector3, efeito: OpcoesAtaque.Efeito, golpe: OpcoesAtaque.Golpe) -> Vector3:
+	match golpe:
+		OpcoesAtaque.Golpe.CORTE:
+			return _giro_para_frente(origem, destino, cfg.giro_corte_rps)
+		OpcoesAtaque.Golpe.MEIA:
+			return _giro_para_frente(origem, destino, cfg.giro_meia_rps)
+	return _giro_do_ataque(origem, destino, efeito)
 
 
 ## Giro da cortada: normal (para frente), de lado (a bola curva) ou muito para frente (mergulha).
@@ -269,6 +324,9 @@ func _golpe(origem: Vector3, destino: Vector3, vel: float, giro: Vector3, q: flo
 func _bloqueio(atleta: Atleta, fisica: FisicaBola, q: float, res: Resultado) -> void:
 	var v := fisica.velocidade
 	var sentido := -float(atleta.lado)  # o bloqueio devolve a bola para o lado adversário
+	if _bola_escapa_do_bloqueio(atleta, fisica, q):
+		_bola_explorada(atleta, fisica, res)
+		return
 	if q >= cfg.qualidade_bloqueio_ponto:
 		# Mãos fechadas e invadindo: a bola volta para baixo na quadra de quem atacou.
 		res.velocidade = Vector3(v.x * 0.3 + rng.randfn(0, 0.8), -absf(v.length()) * 0.25,
@@ -277,6 +335,104 @@ func _bloqueio(atleta: Atleta, fisica: FisicaBola, q: float, res: Resultado) -> 
 		# Bola espirra no bloqueio: sobe e segue para o lado de quem bloqueou (amortecida).
 		res.velocidade = Vector3(v.x * 0.5 + rng.randfn(0, 2.0), 2.0 + absf(v.y) * 0.3 + rng.randf() * 2.0,
 			v.z * (0.25 + rng.randf() * 0.3))
+
+
+## Posição da bola na largura das mãos do bloqueio: 0 = no meio, 1 = na ponta dos dedos de fora.
+func borda_maos(atleta: Atleta, pos_bola: Vector3) -> float:
+	var lateral := atleta.frente().cross(Vector3.UP)
+	var centro := atleta.ponto_contato(Atleta.Acao.BLOQUEIO)
+	return clampf(absf((pos_bola - centro).dot(lateral)) / maxf(cfg.meia_largura_maos, 0.01), 0.0, 1.0)
+
+
+## A bola vinda de um ataque explorado (ou que pegou só a ponta dos dedos) escapa para fora?
+func _bola_escapa_do_bloqueio(atleta: Atleta, fisica: FisicaBola, q_bloqueio: float) -> bool:
+	if golpe_ultimo_ataque < 0 or fisica.velocidade.z * float(atleta.lado) <= 0.0:
+		return false  # só bola de ataque vindo para o lado de quem bloqueia
+	var chance := 0.0
+	if golpe_ultimo_ataque == OpcoesAtaque.Golpe.EXPLORAR:
+		chance = cfg.chance_explorar_base + cfg.chance_explorar_bonus * qualidade_ultimo_ataque \
+			- cfg.chance_explorar_reducao * q_bloqueio
+	elif borda_maos(atleta, fisica.posicao) >= cfg.borda_mao_escapa:
+		chance = cfg.chance_escapa_borda * (1.0 - q_bloqueio * 0.5)
+	return rng.randf() < chance
+
+
+## Bola explorada: espirra na mão de fora e sai pela lateral/fundo do lado de quem bloqueou.
+func _bola_explorada(atleta: Atleta, fisica: FisicaBola, res: Resultado) -> void:
+	var v := fisica.velocidade
+	var centro := atleta.ponto_contato(Atleta.Acao.BLOQUEIO)
+	var fora := signf(fisica.posicao.x - centro.x)
+	if absf(fisica.posicao.x - centro.x) < 0.05:
+		fora = signf(fisica.posicao.x) if absf(fisica.posicao.x) > 0.01 else 1.0
+	var horizontal := Vector3(v.x, 0.0, v.z) * cfg.fracao_vel_explorada
+	res.velocidade = horizontal + Vector3(fora * cfg.saida_lateral_explorada * rng.randf_range(0.8, 1.3),
+		cfg.subida_explorada * rng.randf_range(0.7, 1.4), 0.0)
+	res.giro = Vector3(rng.randfn(0, 6.0), rng.randfn(0, 6.0), rng.randfn(0, 6.0))
+	res.explorada = true
+	golpe_ultimo_ataque = -1
+
+
+# ---------------- Área de contato do corpo (sem apertar botão) ----------------
+
+## A bola bateu nas mãos levantadas de quem está no ar na rede, ou no tronco de quem está
+## parado no caminho de uma bola forte? Preenche 'res' (bloqueio ou "bola no corpo") e devolve true.
+## Quem chama decide quem pode (não pode ser quem acabou de tocar).
+func tentar_passivo(atleta: Atleta, fisica: FisicaBola, res: Resultado) -> bool:
+	res.houve = false
+	var p := fisica.posicao
+	var v := fisica.velocidade
+	if v.z * float(atleta.lado) <= 0.0 and absf(p.z) > 0.05:
+		return false  # a bola não vem para o lado deste atleta
+	var r := fisica.raio()
+	var base := atleta.posicao_fisica()
+	if not atleta.no_chao() and absf(base.z) < cfg.dist_rede_bloqueio_passivo and absf(p.z) < 0.6:
+		var centro := atleta.ponto_contato(Atleta.Acao.BLOQUEIO)
+		var lateral := atleta.frente().cross(Vector3.UP)
+		var rel := p - centro
+		var lat := rel.dot(lateral)
+		if absf(lat) <= cfg.meia_largura_maos + r and rel.y <= r + 0.1 and rel.y >= -cfg.altura_bracos - r \
+				and absf(rel.dot(atleta.frente())) <= 0.35 + r:
+			var borda := clampf(absf(lat) / cfg.meia_largura_maos, 0.0, 1.0)
+			var q := clampf((1.0 - borda * borda) * cfg.qualidade_bloqueio_passivo * lerpf(0.55, 1.0, atleta.config.tecnica), 0.05, 1.0)
+			_preparar_res(res, Atleta.Acao.BLOQUEIO, q)
+			res.e_bloqueio = true
+			_bloqueio(atleta, fisica, q, res)
+			return true
+		return false
+	if not atleta.no_chao() or v.length() < cfg.vel_min_bola_corpo:
+		return false
+	var altura := atleta.config.altura
+	if p.y < altura * 0.45 or p.y > altura * 0.9:
+		return false
+	var d := Vector2(p.x - base.x, p.z - base.z).length()
+	if d > cfg.raio_tronco + r:
+		return false
+	_preparar_res(res, Atleta.Acao.MANCHETE, 0.15)
+	var normal := Vector3(p.x - base.x, 0.0, p.z - base.z).normalized()
+	if normal == Vector3.ZERO:
+		normal = Vector3(0, 0, -float(atleta.lado))
+	var refletida := v - 2.0 * v.dot(normal) * normal
+	res.velocidade = refletida * cfg.amortecimento_corpo + Vector3(rng.randfn(0, 1.0), cfg.subida_corpo, 0.0)
+	golpe_ultimo_ataque = -1
+	return true
+
+
+func _preparar_res(res: Resultado, a: Atleta.Acao, q: float) -> void:
+	res.houve = true
+	res.acao = a
+	res.qualidade = q
+	res.giro = Vector3.ZERO
+	res.duracao = 0.0
+	res.e_bloqueio = false
+	res.semente = 0
+	res.tipo_saque = -1
+	res.fator_flutuacao = 1.0
+	res.forca = 1.0
+	res.finta = false
+	res.efeito = 0
+	res.golpe = 0
+	res.explorada = false
+	res.passivo = true
 
 
 func _alvo_do_outro_lado(atleta: Atleta, alvo: Vector3) -> bool:
